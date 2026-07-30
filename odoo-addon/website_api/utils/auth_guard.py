@@ -1,1 +1,110 @@
-# stub
+import functools
+import hmac
+import logging
+import secrets
+from urllib.parse import urlparse
+
+from odoo.http import request
+
+from .context import apply_request_context
+from .response import ApiError, error, map_exception
+
+_logger = logging.getLogger(__name__)
+
+SAFE_METHODS = ('GET', 'HEAD', 'OPTIONS')
+CSRF_COOKIE = 'csrf_token'
+CSRF_HEADER = 'X-CSRF-Token'
+ALLOWED_ORIGINS_PARAM = 'website_api.allowed_origins'
+
+
+def _allowed_origins():
+    raw = request.env['ir.config_parameter'].sudo().get_param(ALLOWED_ORIGINS_PARAM, '')
+    return {o.strip().rstrip('/') for o in raw.split(',') if o.strip()}
+
+
+def _origin_of(value):
+    parsed = urlparse(value)
+    if not parsed.scheme or not parsed.netloc:
+        return None
+    return f'{parsed.scheme}://{parsed.netloc}'
+
+
+def _check_csrf():
+    """Double-submit token + Origin/Referer allowlist on state-changing methods.
+
+    We bypass Odoo's own CSRF protection (it is bound to its session/form layer),
+    so cookie-authenticated mutations would otherwise be forgeable cross-site.
+    SameSite alone does not cover top-level form POSTs.
+    """
+    http_request = request.httprequest
+    if http_request.method in SAFE_METHODS:
+        return
+
+    cookie_token = http_request.cookies.get(CSRF_COOKIE)
+    header_token = http_request.headers.get(CSRF_HEADER)
+    if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+        raise ApiError(403, 'csrf_failed', 'CSRF token missing or invalid')
+
+    allowed = _allowed_origins()
+    if allowed:
+        raw = http_request.headers.get('Origin') or http_request.headers.get('Referer') or ''
+        origin = _origin_of(raw)
+        if origin is None or origin not in allowed:
+            raise ApiError(403, 'origin_rejected', 'Origin not allowed')
+
+
+def _seed_csrf_cookie(response):
+    """Give the SPA a token on any safe GET so its first mutation can double-submit.
+
+    Deliberately NOT httpOnly: the double-submit pattern requires the client to
+    read this value and echo it in a header a cross-site form cannot set.
+    """
+    if request.httprequest.cookies.get(CSRF_COOKIE):
+        return response
+    response.set_cookie(
+        CSRF_COOKIE,
+        secrets.token_urlsafe(32),
+        httponly=False,
+        samesite='Lax',
+        secure=request.httprequest.scheme == 'https',
+        path='/',
+    )
+    return response
+
+
+def api_endpoint(csrf=True):
+    """Wrap a controller body: bind context, enforce CSRF, map errors to the envelope.
+
+    Without this, an uncaught ORM exception returns Odoo's HTML error page
+    instead of JSON, and later slices silently lose website scoping.
+    """
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            try:
+                apply_request_context()
+                if csrf:
+                    _check_csrf()
+                response = func(*args, **kwargs)
+            except Exception as exc:  # noqa: BLE001 - deliberate boundary
+                status, code, message = map_exception(exc)
+                if status >= 500:
+                    _logger.exception("website_api: unhandled error in %s", func.__name__)
+                return error(status, code, message)
+            return _seed_csrf_cookie(response)
+        return wrapper
+    return decorator
+
+
+def require_user(func):
+    """Reject the public user. Apply INSIDE api_endpoint so the error is enveloped.
+
+    Authorization itself stays in Odoo: this only asserts "someone is logged in".
+    Which records they may see is decided by record rules, never by the frontend.
+    """
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        if request.env.user._is_public():
+            raise ApiError(401, 'unauthorized', 'Authentication required')
+        return func(*args, **kwargs)
+    return wrapper
