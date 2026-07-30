@@ -18,7 +18,11 @@ class BlockPage(models.Model):
 
     name = fields.Char(required=True)
     slug = fields.Char(required=True, index=True, help="URL path segment, e.g. 'about-us'.")
-    content_json = fields.Json(default=list, help="Published blocks: [{'type': ..., 'props': {...}}]")
+    # No default= here, on purpose: fields.Json.convert_to_column returns None
+    # for ANY falsy value, so an empty list is stored as SQL NULL and read back
+    # as False - never [], never None. A default would be silently dead code.
+    # Consumers must therefore write `page.content_json or []`.
+    content_json = fields.Json(help="Published blocks: [{'type': ..., 'props': {...}}]")
 
     # Odoo 19 uses models.Constraint (the old _sql_constraints list is gone).
     _slug_website_uniq = models.Constraint(
