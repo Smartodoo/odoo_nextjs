@@ -1,6 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_jwt_token_admin,jwt.token.admin,model_website_api_jwt_token,base.group_system,1,1,1,1
-access_jwt_token_public,jwt.token.public,model_website_api_jwt_token,,1,0,0,0
 access_block_page_admin,block.page.admin,model_website_api_block_page,base.group_system,1,1,1,1
 access_block_page_editor,block.page.editor,model_website_api_block_page,website_api.group_website_api_editor,1,1,1,0
 access_block_page_public,block.page.public,model_website_api_block_page,,1,0,0,0
