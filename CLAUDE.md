@@ -4,78 +4,78 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project overview
 
-Goal: replace Odoo 19's `website` module with a standalone **Next.js 15** app, keeping Odoo as a pure backend ERP. A custom Odoo addon (`website_api`) exposes a versioned REST API under `/api/`; the Next.js app owns all rendering (drag-and-drop page builder, eCommerce, blog, events, portal).
+Replace Odoo 19's `website` module with a standalone **Next.js** app, keeping Odoo as the ERP-of-record. The custom addon `website_api` exposes a versioned REST API; Next.js owns all rendering.
 
-Intended deployment: same server, Nginx routes `/api/*` → Odoo (`:8069`), everything else → Next.js (`:3100`). Static pages use ISR with Odoo-triggered revalidation.
+Deployment: same server behind Nginx. **Routing standard — `/api/v1/*` → Odoo (`:8069`); ALL other `/api/*` → Next.js (`:3100`); everything else → Next.js.** Keeping Next-owned API routes outside `/api/v1/` avoids per-route carve-outs.
 
-## Current state — read before editing
+## Current state
 
-This is **early Phase 1**. Only the addon exists, and it is a scaffold:
+**Slice 0 (foundation/walking skeleton) is COMPLETE and verified**: 44 Odoo tests + 6 Playwright e2e passing. Slices 1–5 are specced but not implemented.
 
-- `odoo-addon/website_api/` — directory tree, `__manifest__.py`, `__init__.py` import chains, and `security/` files are real.
-- **Every `controllers/*.py`, `models/*.py`, and `utils/*.py` file is a one-line `# stub`.** The imports in the `__init__.py` files already reference these modules, so implementations must keep the expected module/symbol names or the addon will fail to load.
-- There is **no `nextjs-app/`** and **no `docs/`** in this workspace yet (the design spec / phase plans referenced in older notes are not present here). This repo is not a git repository.
+Work is organised as slices. Read [`docs/superpowers/specs/2026-07-31-roadmap.md`](docs/superpowers/specs/2026-07-31-roadmap.md) first — it holds the decision log and links every slice spec. Each spec ends with an authoritative **Reconciliation resolutions** section that overrides contradictory body text.
 
-When implementing a stub, fill in the existing file — do not rename it.
+**Per-slice exit gate (do not skip):** Playwright e2e + the Odoo unit suite must pass, and bugs found must be fixed, *before* starting the next slice.
+
+## Locked architectural decisions
+
+- **Auth = Odoo's native session cookie.** No JWT (an earlier JWT design was deleted). With `auth='public'`, a valid session means `request.env.user` is already the real user and record rules apply — no manual env rebinding.
+- **Authorization is enforced by Odoo record rules, never re-derived in Next.js.** Never blanket-`sudo()` to fetch business records; that is an IDOR waiting to happen. `sudo()` is acceptable only for infrastructure reads like `ir.config_parameter`.
+- **Odoo is the pricing oracle.** Never compute money (tax, pricelists, promotions) in TypeScript; round-trip a real `sale.order`.
+- **REST, `type='http'` only.** Never `type='json'` — it re-imposes a JSON-RPC envelope and breaks the custom one.
+- **ISR revalidation fires post-commit**, never from inside `write()`.
 
 ## Repository layout
 
 ```
 odoo-addon/website_api/
-  __manifest__.py            depends on: website, sale, event, blog
-  controllers/               REST endpoints (auth, pages, menus, blog, products, cart, events, forms, seo) — all stubs
-  models/                    jwt_token.py, website_block.py — stubs
-  utils/                     jwt.py, response.py, auth_guard.py — stubs (shared helpers)
-  security/                  groups + ir.model.access.csv (real)
-  tests/                     empty __init__ only
+  utils/response.py     envelope {data,meta} / {error,meta} + exception→HTTP mapping
+  utils/auth_guard.py   @api_endpoint (context + CSRF + error enveloping), @require_user
+  utils/context.py      binds current website + safe company set into request env
+  utils/revalidate.py   _register_revalidate() — the ONLY way to trigger ISR revalidation
+  controllers/          pages.py, me.py
+  models/website_block.py   website_api.block_page (model name differs from file name)
+nextjs-app/             App Router; lib/odoo.ts, components/blocks/, app/[[...slug]], app/api/revalidate
+deploy/nginx.conf.example
+docs/superpowers/{specs,plans}/
 ```
 
 ## Odoo environment
 
-The Odoo 19 server lives **outside this workspace** at `/Users/hacenemeziani/Documents/github/odoo19`:
+Server lives **outside this repo** at `/Users/hacenemeziani/Documents/github/odoo19`. Its `odoo.conf` already includes this workspace's `odoo-addon/` on the addons path and targets DB `odoo_nextjs`. `python3 server/odoo-bin` works with the system Python (deps are installed globally).
 
-- Server binary: `server/odoo-bin`
-- Config: `odoo.conf` — DB `odoo_nextjs` (Postgres user/pass `odoo_nextjs` / `odoo_nextjs_pass`), http port `8069`, `dev_mode = reload,xml`.
-- `addons_path` in that config **already includes this workspace's `odoo-addon/`**, so the module is discoverable without symlinking.
-- `import odoo` is not available from the global `python3`; run everything through `server/odoo-bin` (ensure its Python dependencies are on the interpreter you invoke it with).
+Run all commands from `/Users/hacenemeziani/Documents/github/odoo19`:
 
-### Commands (run from `/Users/hacenemeziani/Documents/github/odoo19`)
-
-Install the module into the DB:
-```bash
-python3 server/odoo-bin -c odoo.conf -i website_api --stop-after-init
-```
-
-Apply code/data changes (upgrade the module) after edits:
 ```bash
 python3 server/odoo-bin -c odoo.conf -u website_api --stop-after-init
 ```
-
-Run the module's tests (Odoo runs tests tagged with the module name):
 ```bash
-python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags website_api --stop-after-init
+python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags /website_api --stop-after-init
+```
+Single test — `--test-tags /website_api:TestClass.test_method`. Start the dev server with `python3 server/odoo-bin -c odoo.conf` (auto-reloads via `dev_mode`).
+
+**The unit suite needs the server stopped** (it contends for the DB): `lsof -ti :8069 | xargs kill`.
+
+Frontend + e2e (Playwright manages its own Next server; Odoo must already be running):
+```bash
+cd nextjs-app && npm run test:e2e
 ```
 
-Run a single test class/method with the standard Odoo tag syntax (`/module:Class.method`):
-```bash
-python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags /website_api:TestClass.test_method --stop-after-init
-```
+## Odoo 19 API gotchas (verified — do not "fix" these back)
 
-Start the dev server (auto-reloads Python and XML thanks to `dev_mode`):
-```bash
-python3 server/odoo-bin -c odoo.conf
-```
+- **`_sql_constraints` is gone.** Use `_name = models.Constraint('unique(...)', 'message')`.
+- **`res.groups.category_id` is gone.** Use `privilege_id` → `res.groups.privilege` (e.g. `website.res_groups_privilege_website`).
+- **`AccessError`, `MissingError`, `ValidationError` all subclass `UserError`**, and `AccessDenied` is a *sibling* of `AccessError`. Exception-map ordering is load-bearing.
+- `fields.Json` stores falsy values as SQL NULL and reads them back as **`False`**, not `[]` — consumers must use `value or []`.
+- `env.cr.postcommit` is a `Callbacks` with `.add()` and a `.data` dict; `.data` is the per-transaction dedup mechanism.
+- Guard bodies call `request.env.cr.flush()` (not `flush_all()`) so precommit-callback failures are also enveloped.
 
-## Architecture conventions
+## Next.js gotchas
 
-**REST, not JSON-RPC.** Controllers use `http.Controller` routes under `/api/` with `type='http'` (or `type='json'` where a JSON body is expected), `auth='public'`, and explicit CORS handling — the point of the addon is a clean, versioned REST surface for a separate frontend, not Odoo's default web endpoints.
+- The installed major is **Next 16**, not 15 as older docs say. `cookies()` and route `params` are **async** — `await` them.
+- **`revalidateTag(tag, 'max')` does NOT hard-purge** — `'max'` means `expire: 31536000`, i.e. stale-while-revalidate, so the first visitor after a publish sees stale content. Use `revalidateTag(tag, { expire: 0 })`. A regression test covers this.
+- The page route is an **optional** catch-all `app/[[...slug]]` (double brackets) so `/` resolves too.
+- Port **3100** — 3000 is used by an unrelated project on this machine.
 
-**Auth is JWT (HS256, stdlib only — no PyJWT dependency).** Design: short-lived access token (~15 min) + refresh token (~7 days), delivered as httpOnly cookies. `utils/jwt.py` holds encode/verify; `utils/auth_guard.py` is the decorator/guard that protects routes; the `website_api.jwt_token` model persists/tracks tokens.
+## Python import chains
 
-**Shared response shape.** `utils/response.py` is the single place that builds HTTP/JSON responses (success + error envelopes, status codes, CORS headers). Controllers should return through it rather than hand-rolling `Response` objects, so the API stays consistent.
-
-**Models** (note: `_name` uses dotted `website_api.*`, which is what `security/ir.model.access.csv` grants against — the model name differs from the file name):
-- `website_api.jwt_token` (`models/jwt_token.py`) — token records.
-- `website_api.block_page` (`models/website_block.py`) — block/section data for the drag-and-drop page builder.
-
-**Security.** `security/website_api_security.xml` defines the `website_api.group_website_api_editor` group. `ir.model.access.csv` gives: system admins full CRUD, the editor group read/write/create on `block_page`, and public read-only access to both models. Any new model needs a matching access line here.
+`__init__.py` files import submodules at load time, so only ever import modules that exist; adding an import for a not-yet-created file makes the whole addon unimportable. In `utils/`, `auth_guard` must be imported **last** (it imports `context` and `response`).
