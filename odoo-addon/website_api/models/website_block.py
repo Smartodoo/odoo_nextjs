@@ -1,4 +1,6 @@
-from odoo import fields, models
+from odoo import api, fields, models
+
+from ..utils.revalidate import _register_revalidate
 
 
 class BlockPage(models.Model):
@@ -23,3 +25,27 @@ class BlockPage(models.Model):
         'unique(slug, website_id)',
         'A page with this slug already exists for this website.',
     )
+
+    def _revalidate_tags(self):
+        return {f'page:{page.slug}' for page in self if page.slug}
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        _register_revalidate(self.env, records._revalidate_tags())
+        return records
+
+    def write(self, vals):
+        # Capture the OLD slugs first: renaming must invalidate the old URL too,
+        # otherwise its cached entry is served indefinitely.
+        tags = self._revalidate_tags()
+        result = super().write(vals)
+        tags |= self._revalidate_tags()
+        _register_revalidate(self.env, tags)
+        return result
+
+    def unlink(self):
+        tags = self._revalidate_tags()
+        result = super().unlink()
+        _register_revalidate(self.env, tags)
+        return result

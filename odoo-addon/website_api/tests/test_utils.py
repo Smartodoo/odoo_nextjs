@@ -76,3 +76,43 @@ class TestRevalidateRegistration(TransactionCase):
         before = len(self.env.cr.postcommit._funcs)
         _register_revalidate(self.env, {'page:a'})
         self.assertEqual(len(self.env.cr.postcommit._funcs), before)
+
+
+@tagged('post_install', '-at_install')
+class TestPageRevalidationHooks(TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        icp = self.env['ir.config_parameter'].sudo()
+        icp.set_param('website_api.revalidate_url', 'http://127.0.0.1:3000/api/revalidate')
+        icp.set_param('website_api.revalidate_secret', 'test-secret')
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+
+    def _pending(self):
+        return self.env.cr.postcommit.data.get(_DATA_KEY, set())
+
+    def test_create_queues_the_page_tag(self):
+        self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
+        self.assertIn('page:a', self._pending())
+
+    def test_write_queues_both_old_and_new_slug(self):
+        page = self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        page.write({'slug': 'a-renamed'})
+        # The old URL's cache entry must be invalidated too, or it serves forever.
+        self.assertEqual(self._pending(), {'page:a', 'page:a-renamed'})
+
+    def test_unlink_queues_the_page_tag(self):
+        page = self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        page.unlink()
+        self.assertIn('page:a', self._pending())
+
+    def test_bulk_write_emits_one_union_not_n_requests(self):
+        Page = self.env['website_api.block_page']
+        pages = Page.create([{'name': 'A', 'slug': 'a'}, {'name': 'B', 'slug': 'b'}])
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        before = len(self.env.cr.postcommit._funcs)
+        pages.write({'is_published': True})
+        self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
+        self.assertEqual(self._pending(), {'page:a', 'page:b'})
