@@ -228,17 +228,15 @@ Replace `odoo-addon/website_api/utils/__init__.py`:
 
 ```python
 from . import response
-from . import context
-from . import revalidate
-from . import auth_guard
 ```
 
 Replace `odoo-addon/website_api/controllers/__init__.py` (later slices re-add their own controllers):
 
 ```python
 from . import pages
-from . import me
 ```
+
+> **Import chains grow incrementally.** Only import modules that already exist — Python executes these at module load, so importing a not-yet-created file makes the whole addon unimportable and breaks every later install/test step. `context`, `revalidate`, `auth_guard`, and `me` each add their own import line in the task that creates them (Tasks 5, 6, 7, 9). The final order in `utils/__init__.py` must be `response, context, revalidate, auth_guard`, because `auth_guard` imports from `context` and `response`.
 
 - [ ] **Step 5: Delete the unused controller stubs**
 
@@ -587,14 +585,23 @@ def apply_request_context():
     return website
 ```
 
-- [ ] **Step 2: Verify the module still loads**
+- [ ] **Step 2: Register the import**
+
+Append to `odoo-addon/website_api/utils/__init__.py` so the file now reads:
+
+```python
+from . import response
+from . import context
+```
+
+- [ ] **Step 3: Verify the module still loads**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf -u website_api --stop-after-init 2>&1 | tail -10
 ```
 Expected: PASS — `Modules loaded.` with no traceback.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs" && git add -A && git commit -m "feat: add website/company request context helper"
@@ -731,7 +738,17 @@ def _post_tags(url, secret, tags):
         )
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [ ] **Step 4: Register the import**
+
+Append to `odoo-addon/website_api/utils/__init__.py` so the file now reads:
+
+```python
+from . import response
+from . import context
+from . import revalidate
+```
+
+- [ ] **Step 5: Run the test to verify it passes**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags /website_api:TestRevalidateRegistration --stop-after-init 2>&1 | tail -20
@@ -740,7 +757,7 @@ Expected: PASS — `0 failed, 0 error(s)`.
 
 > `Callbacks._funcs` is a `collections.deque` (verified at `server/odoo/tools/misc.py:1141`), so `len()` on it is valid in the two counting assertions.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs" && git add -A && git commit -m "feat: add shared post-commit revalidation helper with per-transaction dedup"
@@ -870,14 +887,25 @@ def require_user(func):
     return wrapper
 ```
 
-- [ ] **Step 2: Verify the module still loads**
+- [ ] **Step 2: Register the import**
+
+Append to `odoo-addon/website_api/utils/__init__.py` so the file now reads — `auth_guard` **last**, because it imports from `context` and `response`:
+
+```python
+from . import response
+from . import context
+from . import revalidate
+from . import auth_guard
+```
+
+- [ ] **Step 3: Verify the module still loads**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf -u website_api --stop-after-init 2>&1 | tail -10
 ```
 Expected: PASS — `Modules loaded.` with no traceback.
 
-- [ ] **Step 3: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs" && git add -A && git commit -m "feat: add auth guard with CSRF double-submit and error enveloping"
@@ -964,7 +992,7 @@ class TestPages(HttpCase):
 ```bash
 cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags /website_api:TestPages --stop-after-init 2>&1 | tail -25
 ```
-Expected: FAIL — `ModuleNotFoundError` for `controllers.pages` (the module import chain references it).
+Expected: FAIL — `controllers/pages.py` is still the `# stub` file, so no `/api/v1/pages/<slug>` route is registered. Odoo returns its 404 HTML page and the tests blow up on `response.json()` with a `JSONDecodeError` (and the status assertions fail).
 
 - [ ] **Step 3: Write the implementation**
 
@@ -1070,7 +1098,7 @@ class TestMe(HttpCase):
 ```bash
 cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags /website_api:TestMe --stop-after-init 2>&1 | tail -25
 ```
-Expected: FAIL — `ModuleNotFoundError` for `controllers.me`.
+Expected: FAIL — `controllers/me.py` does not exist yet, so no `/api/v1/me` route is registered. Odoo returns its 404 HTML page and the tests blow up on `response.json()` with a `JSONDecodeError`.
 
 - [ ] **Step 3: Write the implementation**
 
@@ -1103,14 +1131,23 @@ class MeController(http.Controller):
         })
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [ ] **Step 4: Register the import**
+
+Replace `odoo-addon/website_api/controllers/__init__.py`:
+
+```python
+from . import pages
+from . import me
+```
+
+- [ ] **Step 5: Run the test to verify it passes**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf -u website_api --test-enable --test-tags /website_api:TestMe --stop-after-init 2>&1 | tail -25
 ```
 Expected: PASS — `0 failed, 0 error(s)`.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs" && git add -A && git commit -m "feat: add /me endpoint proving session-cookie user binding"
