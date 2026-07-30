@@ -1,4 +1,10 @@
 from odoo.http import request
+from odoo.tools import lazy
+
+# Request attributes that Odoo's storefront sets in _frontend_pre_dispatch and
+# that website_sale's pricing helpers read directly. Keep this list in sync with
+# website_sale/models/ir_http.py:27-34.
+REQUEST_LAZIES = ('pricelist', 'fiscal_position', 'cart')
 
 
 def allowed_company_ids(website, user):
@@ -32,9 +38,16 @@ def apply_request_context():
     """Resolve the current website and bind it, plus a safe company set, into env.
 
     Odoo's own storefront controllers get this from the frontend dispatch chain,
-    which our /api/v1 routes deliberately bypass. Without website_id in the
-    context, the website_published search on published mixins does not scope to
-    the current website. Later slices extend this with pricelist/fiscal position.
+    which our /api/v1 routes deliberately bypass. Two things break without it:
+
+    1. Without website_id in the context, the website_published search on
+       published mixins does not scope to the current website.
+    2. product.template._get_combination_info reads request.pricelist directly
+       (via _get_additionnal_combination_info), so pricing raises AttributeError
+       or silently uses the wrong pricelist.
+
+    The lazies mirror website_sale/models/ir_http.py:27-34 exactly, including
+    that they are sudoed and evaluated only when touched.
     """
     website = request.env['website'].get_current_website()
     request.website = website
@@ -43,4 +56,13 @@ def apply_request_context():
         website_id=website.id,
         allowed_company_ids=allowed_company_ids(website, request.env.user),
     ))
+
+    # Re-read the website through the updated env so the lazies - and the
+    # request.website that _get_combination_info reads - inherit the context.
+    website = request.env['website'].browse(website.id)
+    request.website = website
+    request.pricelist = lazy(website._get_and_cache_current_pricelist)
+    request.fiscal_position = lazy(website._get_and_cache_current_fiscal_position)
+    request.cart = lazy(website._get_and_cache_current_cart)
+
     return website
