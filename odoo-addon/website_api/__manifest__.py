@@ -7,7 +7,7 @@
     # and website_blog transitively. Depending on the website_* modules (not the
     # base ones) is deliberate: later slices reuse their cart/pricing flows
     # rather than reimplementing them.
-    'depends': ['website_sale', 'website_event', 'website_blog'],
+    'depends': ['website_sale', 'website_sale_stock', 'website_event', 'website_blog'],
     'data': [
         'security/website_api_security.xml',
         'security/ir.model.access.csv',
