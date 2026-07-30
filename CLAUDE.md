@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Goal: replace Odoo 19's `website` module with a standalone **Next.js 15** app, keeping Odoo as a pure backend ERP. A custom Odoo addon (`website_api`) exposes a versioned REST API under `/api/`; the Next.js app owns all rendering (drag-and-drop page builder, eCommerce, blog, events, portal).
 
-Intended deployment: same server, Nginx routes `/api/*` → Odoo (`:8069`), everything else → Next.js (`:3000`). Static pages use ISR with Odoo-triggered revalidation.
+Intended deployment: same server, Nginx routes `/api/*` → Odoo (`:8069`), everything else → Next.js (`:3100`). Static pages use ISR with Odoo-triggered revalidation.
 
 ## Current state — read before editing
 
