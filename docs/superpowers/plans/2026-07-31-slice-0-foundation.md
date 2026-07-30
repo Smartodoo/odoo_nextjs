@@ -314,9 +314,13 @@ Replace `odoo-addon/website_api/security/website_api_security.xml`:
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Odoo 19 moved res.groups to base/models/res_groups.py and REPLACED
+         category_id with privilege_id -> res.groups.privilege. The old
+         category_id field no longer exists and raises ValueError at load. -->
     <record id="group_website_api_editor" model="res.groups">
         <field name="name">Website API Editor</field>
-        <field name="category_id" ref="base.module_category_website_website"/>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="website.res_groups_privilege_website"/>
     </record>
 
     <!-- Table-level ACL is not row-level. This rule is what actually stops the
@@ -1741,17 +1745,244 @@ cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs" && git add -A && gi
 
 ---
 
+## Task 17: Playwright end-to-end suite
+
+Browser-level proof of the whole architecture. This is the slice's exit gate: it must pass before Slice 1 starts.
+
+**Files:**
+- Modify: `nextjs-app/package.json` (dev dependency + script)
+- Create: `nextjs-app/playwright.config.ts`
+- Create: `nextjs-app/e2e/odoo.ts`
+- Create: `nextjs-app/e2e/cms-page.spec.ts`
+
+**Prerequisite:** Odoo must be running with the Task 16 system parameters configured (`cd "/Users/hacenemeziani/Documents/github/odoo19" && python3 server/odoo-bin -c odoo.conf`). Playwright starts the Next.js server itself.
+
+- [ ] **Step 1: Install Playwright**
+
+```bash
+cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs/nextjs-app" && npm install -D @playwright/test && npx playwright install chromium
+```
+Expected: install completes and Chromium downloads.
+
+- [ ] **Step 2: Create the Playwright config**
+
+Create `nextjs-app/playwright.config.ts`:
+
+```ts
+import { defineConfig } from '@playwright/test';
+
+// ISR and revalidateTag only behave correctly in a production build, so the e2e
+// suite runs against `next build && next start`, never the dev server.
+export default defineConfig({
+  testDir: './e2e',
+  timeout: 30_000,
+  expect: { timeout: 10_000 },
+  fullyParallel: false, // tests mutate shared Odoo records
+  workers: 1,
+  reporter: 'list',
+  use: { baseURL: 'http://127.0.0.1:3000', trace: 'on-first-retry' },
+  webServer: {
+    command: 'npm run build && npm run start',
+    url: 'http://127.0.0.1:3000',
+    timeout: 180_000,
+    reuseExistingServer: true,
+  },
+});
+```
+
+- [ ] **Step 3: Create the Odoo RPC helper**
+
+Create `nextjs-app/e2e/odoo.ts`:
+
+```ts
+import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
+
+const ODOO_BASE_URL = process.env.ODOO_BASE_URL ?? 'http://127.0.0.1:8069';
+const ODOO_DB = process.env.ODOO_DB ?? 'odoo_nextjs';
+const ODOO_LOGIN = process.env.ODOO_LOGIN ?? 'admin';
+const ODOO_PASSWORD = process.env.ODOO_PASSWORD ?? 'admin';
+
+/**
+ * Authenticate against Odoo's own JSON-RPC.
+ *
+ * The e2e suite seeds fixtures through Odoo's back office rather than our REST
+ * API on purpose: the point is to prove that a change made in the ERP reaches
+ * the rendered frontend, so the test must not use the same path it is verifying.
+ */
+export async function authenticatedOdoo(): Promise<APIRequestContext> {
+  const context = await playwrightRequest.newContext({ baseURL: ODOO_BASE_URL });
+  const response = await context.post('/web/session/authenticate', {
+    data: {
+      jsonrpc: '2.0',
+      method: 'call',
+      params: { db: ODOO_DB, login: ODOO_LOGIN, password: ODOO_PASSWORD },
+    },
+  });
+  const body = await response.json();
+  if (body.error || !body.result?.uid) {
+    throw new Error(`Odoo authentication failed: ${JSON.stringify(body.error ?? body)}`);
+  }
+  return context;
+}
+
+export async function callKw<T>(
+  context: APIRequestContext,
+  model: string,
+  method: string,
+  args: unknown[],
+  kwargs: Record<string, unknown> = {},
+): Promise<T> {
+  const response = await context.post('/web/dataset/call_kw', {
+    data: { jsonrpc: '2.0', method: 'call', params: { model, method, args, kwargs } },
+  });
+  const body = await response.json();
+  if (body.error) {
+    throw new Error(`${model}.${method} failed: ${JSON.stringify(body.error)}`);
+  }
+  return body.result as T;
+}
+
+const PAGE_MODEL = 'website_api.block_page';
+
+export async function deletePagesBySlug(context: APIRequestContext, slugs: string[]) {
+  const ids = await callKw<number[]>(context, PAGE_MODEL, 'search', [[['slug', 'in', slugs]]]);
+  if (ids.length) await callKw(context, PAGE_MODEL, 'unlink', [ids]);
+}
+
+export async function createPage(
+  context: APIRequestContext,
+  values: { name: string; slug: string; is_published: boolean; content_json: unknown },
+): Promise<number> {
+  return callKw<number>(context, PAGE_MODEL, 'create', [values]);
+}
+
+export async function writePage(
+  context: APIRequestContext,
+  id: number,
+  values: Record<string, unknown>,
+): Promise<boolean> {
+  return callKw<boolean>(context, PAGE_MODEL, 'write', [[id], values]);
+}
+```
+
+- [ ] **Step 4: Write the e2e specs**
+
+Create `nextjs-app/e2e/cms-page.spec.ts`:
+
+```ts
+import { test, expect, type APIRequestContext } from '@playwright/test';
+import { authenticatedOdoo, createPage, deletePagesBySlug, writePage } from './odoo';
+
+const PUBLISHED_SLUG = 'e2e-published';
+const DRAFT_SLUG = 'e2e-draft';
+
+let odoo: APIRequestContext;
+let publishedPageId: number;
+
+test.beforeAll(async () => {
+  odoo = await authenticatedOdoo();
+  await deletePagesBySlug(odoo, [PUBLISHED_SLUG, DRAFT_SLUG]);
+
+  publishedPageId = await createPage(odoo, {
+    name: 'E2E Published',
+    slug: PUBLISHED_SLUG,
+    is_published: true,
+    content_json: [
+      { type: 'hero', props: { title: 'Published by Odoo', subtitle: 'Rendered by Next.js' } },
+      { type: 'rich_text', props: { text: 'First paragraph.\n\nSecond paragraph.' } },
+    ],
+  });
+
+  await createPage(odoo, {
+    name: 'E2E Draft',
+    slug: DRAFT_SLUG,
+    is_published: false,
+    content_json: [{ type: 'hero', props: { title: 'TOP SECRET DRAFT' } }],
+  });
+});
+
+test.afterAll(async () => {
+  await deletePagesBySlug(odoo, [PUBLISHED_SLUG, DRAFT_SLUG]);
+  await odoo.dispose();
+});
+
+test('renders a published page authored in Odoo', async ({ page }) => {
+  await page.goto(`/${PUBLISHED_SLUG}`);
+  await expect(page.getByRole('heading', { name: 'Published by Odoo' })).toBeVisible();
+  await expect(page.getByText('Rendered by Next.js')).toBeVisible();
+  await expect(page.getByText('First paragraph.')).toBeVisible();
+});
+
+test('renders unknown block types as nothing instead of crashing', async ({ page }) => {
+  await writePage(odoo, publishedPageId, {
+    content_json: [
+      { type: 'hero', props: { title: 'Still Fine' } },
+      { type: 'not_a_real_block_type', props: { whatever: true } },
+    ],
+  });
+  await expect(async () => {
+    await page.goto(`/${PUBLISHED_SLUG}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: 'Still Fine' })).toBeVisible();
+  }).toPass({ timeout: 20_000 });
+});
+
+test('does not expose an unpublished draft', async ({ page }) => {
+  const response = await page.goto(`/${DRAFT_SLUG}`);
+  expect(response?.status()).toBe(404);
+  await expect(page.getByText('TOP SECRET DRAFT')).toHaveCount(0);
+});
+
+test('propagates an Odoo edit to the rendered page via revalidation', async ({ page }) => {
+  await page.goto(`/${PUBLISHED_SLUG}`);
+
+  await writePage(odoo, publishedPageId, {
+    content_json: [{ type: 'hero', props: { title: 'Updated In Odoo' } }],
+  });
+
+  // The post-commit hook POSTs to /api/revalidate, which calls revalidateTag.
+  // Poll rather than sleep: the webhook is asynchronous by design.
+  await expect(async () => {
+    await page.goto(`/${PUBLISHED_SLUG}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { name: 'Updated In Odoo' })).toBeVisible();
+  }).toPass({ timeout: 20_000 });
+});
+```
+
+- [ ] **Step 5: Add the npm script**
+
+Add to the `scripts` block of `nextjs-app/package.json`:
+
+```json
+"test:e2e": "playwright test"
+```
+
+- [ ] **Step 6: Run the suite**
+
+```bash
+cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs/nextjs-app" && npm run test:e2e 2>&1 | tail -30
+```
+Expected: PASS — 4 passed. **If any test fails, fix the underlying bug (not the test) and re-run until green.**
+
+- [ ] **Step 7: Commit**
+
+```bash
+cd "/Users/hacenemeziani/Documents/github/R & D/odoo_nextjs" && git add -A && git commit -m "test: add Playwright e2e covering rendering, draft privacy, and revalidation"
+```
+
+---
+
 ## Definition of done
 
 - [ ] `-i website_api --stop-after-init` installs cleanly.
 - [ ] `GET /api/v1/pages/<slug>` and `GET /api/v1/me` both return the standard envelope.
 - [ ] Unpublished pages return 404 to the public — enforced by an `ir.rule`, covered by a denial test.
 - [ ] Errors return JSON envelopes with correct status codes, never Odoo's HTML error page.
-- [ ] A Next.js page renders Odoo content and refreshes on publish via post-commit revalidation (verified manually in Task 16).
+- [ ] A Next.js page renders Odoo content and refreshes on publish via post-commit revalidation (smoke-checked in Task 16, browser-verified in Task 17).
 - [ ] All Odoo tests pass.
+- [ ] **Playwright e2e passes in a real browser** (Task 17).
 - [ ] The repo is under git; the real `odoo.conf` is not tracked.
 
-> **Deviation from the spec, deliberate:** the spec's §12 asks for one *automated* Next.js e2e. Task 16 verifies the same behaviour manually with `curl`, because standing up Playwright plus a docker-compose (Odoo + Postgres + Next) is real infrastructure that **Slice 5 already owns** ("docker-compose for Playwright e2e" + CI). Building it twice is waste. If you want the automated test now instead, add it here and drop it from Slice 5 — but do not let both slices claim it.
+> **Per-slice testing policy (user directive, 2026-07-31):** every slice's exit gate is Playwright e2e + the unit/HttpCase suite + fixing anything they find, *before* the next slice starts. Playwright is therefore introduced **here in Slice 0**, not deferred to Slice 5. Slice 5 keeps CI wiring (running this suite in a pipeline) but no longer owns first-time e2e setup.
 
 ## Notes for later slices
 
