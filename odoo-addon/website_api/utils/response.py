@@ -2,7 +2,14 @@ import logging
 
 from psycopg2 import IntegrityError
 
-from odoo.exceptions import AccessError, MissingError, UserError, ValidationError
+from odoo.exceptions import (
+    AccessDenied,
+    AccessError,
+    ConcurrencyError,
+    MissingError,
+    UserError,
+    ValidationError,
+)
 from odoo.http import request
 
 _logger = logging.getLogger(__name__)
@@ -19,24 +26,64 @@ class ApiError(Exception):
         self.details = details or {}
 
 
-# ORDER MATTERS: AccessError, MissingError and ValidationError all subclass
-# UserError, so UserError must be tested LAST or it swallows the specific ones.
+# ORDER MATTERS: AccessDenied, AccessError, MissingError and ValidationError all
+# subclass UserError, so UserError must be tested LAST or it swallows every one
+# of them. AccessDenied in particular is a SIBLING of AccessError, not a
+# subclass, so it needs its own row: without it an authentication failure would
+# fall through to UserError and be reported as 422 instead of 401.
+# ConcurrencyError subclasses Exception directly, so its position is free.
 ERROR_MAP = (
+    (AccessDenied, 401, 'unauthorized'),
     (AccessError, 403, 'forbidden'),
     (MissingError, 404, 'not_found'),
     (ValidationError, 422, 'unprocessable'),
     (UserError, 422, 'unprocessable'),
     (IntegrityError, 409, 'conflict'),
+    (ConcurrencyError, 409, 'conflict'),
 )
+
+# Exceptions whose text is written by developers FOR end users, and is therefore
+# safe to echo. Everything else gets a constant message, because Odoo's own
+# wording carries internals: AccessError names the user id and the technical
+# model ("Public user (id=3) ... website_api.block_page"), and a psycopg2
+# IntegrityError carries constraint names, column names and conflicting values.
+_SAFE_TO_ECHO = (ValidationError, UserError)
+
+# Deliberately vague, and deliberately not parameterised: a caller must not be
+# able to use the message to probe what exists on the server.
+_REDACTED = {
+    401: 'Authentication required',
+    403: 'You are not allowed to perform this operation',
+    # MissingError's stock text is "Record does not exist or has been deleted.
+    # (Records: website_api.block_page(123,), User: 3)" - same leak, same cure.
+    404: 'The requested record does not exist',
+    409: 'The operation conflicts with existing data',
+}
 
 
 def map_exception(exc):
-    """Return (status, code, message) for an exception. Never leaks internals."""
+    """Return (status, code, message) for an exception.
+
+    User-facing errors (UserError, ValidationError) keep their message because
+    it was written to be read by the caller. Access and database errors are
+    replaced with a constant message and the real detail is logged server-side
+    at warning level, so the envelope cannot be used to enumerate models, user
+    ids, constraint names or conflicting values.
+    """
     if isinstance(exc, ApiError):
         return exc.status, exc.code, exc.message
     for klass, status, code in ERROR_MAP:
-        if isinstance(exc, klass):
+        if not isinstance(exc, klass):
+            continue
+        # AccessDenied/AccessError subclass UserError, so check the redaction
+        # list by identity of the matched row, not by isinstance alone.
+        if klass in _SAFE_TO_ECHO:
             return status, code, str(exc)
+        _logger.warning(
+            "website_api: returning %s %s to the caller; withheld detail: %s",
+            status, code, exc, exc_info=True,
+        )
+        return status, code, _REDACTED.get(status, 'Request could not be completed')
     return 500, 'internal', 'Internal Server Error'
 
 
