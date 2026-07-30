@@ -18,9 +18,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'no tags supplied' }, { status: 400 });
   }
 
-  // Next.js 16 requires a second "profile" argument on revalidateTag; "max"
-  // preserves the pre-16 single-arg (immediate, unconditional purge) behavior.
-  for (const tag of tags) revalidateTag(tag, 'max');
+  // Next.js 16 requires a second cache-profile argument on revalidateTag, and
+  // the profile decides how long the OLD entry may still be served while a fresh
+  // one builds in the background. Every named profile is stale-while-revalidate
+  // -- the recommended 'max' expires in a year -- so the first visitor after an
+  // Odoo edit would still be handed the pre-edit page. That is fine for a blog;
+  // it is wrong here, where the ERP is the source of truth and an unpublish has
+  // to bite immediately.
+  //
+  // `{ expire: 0 }` is the documented object form and gives the pre-16
+  // single-argument behaviour: hard purge, next request blocks on a fresh fetch.
+  // `updateTag` would also work but throws outside a Server Action, and this is
+  // a Route Handler.
+  for (const tag of tags) revalidateTag(tag, { expire: 0 });
 
   return NextResponse.json({ revalidated: tags });
 }
