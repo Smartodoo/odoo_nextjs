@@ -1,0 +1,13 @@
+[options]
+db_host = localhost
+db_port = 5432
+db_user = REPLACE_ME
+db_password = REPLACE_ME
+db_name = odoo_nextjs
+http_port = 8069
+addons_path = /path/to/odoo19/addons,/path/to/odoo19/server/addons,/path/to/odoo_nextjs/odoo-addon
+admin_passwd = REPLACE_ME
+list_db = True
+workers = 0
+dev_mode = reload,xml
+proxy_mode = True
