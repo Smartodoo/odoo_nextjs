@@ -86,12 +86,33 @@ def api_endpoint(csrf=True):
                 if csrf:
                     _check_csrf()
                 response = func(*args, **kwargs)
+                # Flush INSIDE the guard. Odoo flushes after the controller has
+                # returned - odoo.service.model.retrying() calls env.cr.flush()
+                # once our decorator is off the stack - so a python constraint,
+                # a failing compute or a deferred precommit hook would surface
+                # as werkzeug's HTML error page instead of our JSON envelope.
+                # cr.flush() (rather than env.flush_all()) is used on purpose:
+                # it is the exact call retrying() makes, so it covers precommit
+                # callbacks too, and the later flush becomes a no-op. Callbacks
+                # empties its queue when it runs, so nothing fires twice.
+                request.env.cr.flush()
+                response = _seed_csrf_cookie(response)
             except Exception as exc:  # noqa: BLE001 - deliberate boundary
                 status, code, message = map_exception(exc)
                 if status >= 500:
                     _logger.exception("website_api: unhandled error in %s", func.__name__)
-                return error(status, code, message)
-            return _seed_csrf_cookie(response)
+                # Seed the token on errors too: a client whose very first call
+                # 404s would otherwise never receive one and could never make a
+                # state-changing request. Seeding is wrapped separately so a
+                # failure there degrades to a token-less envelope rather than
+                # escaping the guard as an HTML 500.
+                response = error(status, code, message)
+                try:
+                    response = _seed_csrf_cookie(response)
+                except Exception:  # noqa: BLE001
+                    _logger.exception("website_api: could not seed the CSRF cookie")
+                return response
+            return response
         return wrapper
     return decorator
 

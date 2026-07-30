@@ -1,6 +1,5 @@
 import json
 import logging
-import urllib.error
 import urllib.request
 
 _logger = logging.getLogger(__name__)
@@ -8,7 +7,12 @@ _logger = logging.getLogger(__name__)
 URL_PARAM = 'website_api.revalidate_url'
 SECRET_PARAM = 'website_api.revalidate_secret'
 _DATA_KEY = 'website_api.revalidate_tags'  # Callbacks.data key convention: "{module}.{feature}"
-_TIMEOUT = 5
+
+# Post-commit callbacks run in the request thread, so this timeout is added to
+# the latency of EVERY ERP write whenever the frontend is unreachable. Two
+# seconds is the most we are willing to charge an unrelated user for a cache
+# hint. See _post_tags for why this is not truly asynchronous.
+_TIMEOUT = 2
 
 
 def _register_revalidate(env, tags):
@@ -43,22 +47,39 @@ def _register_revalidate(env, tags):
 
 
 def _post_tags(url, secret, tags):
-    """Fire-and-forget POST. The frontend's time-based TTL is the safety net."""
+    """POST the cache tags to Next.js. Best effort: it must never raise.
+
+    Honest description of the cost: this is NOT fire-and-forget. It runs as a
+    post-commit callback, which Odoo executes synchronously in the request
+    thread, so an unreachable frontend adds up to _TIMEOUT seconds to the ERP
+    write that triggered it. A durable outbox (row written in the same
+    transaction, drained by a cron/queue worker) is the planned fix in a later
+    slice; until then the short timeout above caps the damage and the frontend's
+    time-based TTL is the safety net for anything that gets dropped.
+
+    EVERYTHING is inside the try, including building the Request. Post-commit
+    callbacks run AFTER the SQL commit has already succeeded, so raising here
+    would 500 a write that actually landed, skip every other module's remaining
+    post-commit callback, and leave Callbacks.data/_funcs uncleared for the next
+    transaction on this pooled cursor. A malformed URL alone is enough to do
+    that: urllib.request.Request('not a url') raises ValueError before any I/O.
+    """
     if not tags:
         return
-    payload = json.dumps({'tags': sorted(tags)}).encode('utf-8')
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        method='POST',
-        headers={'Content-Type': 'application/json', 'X-Revalidate-Secret': secret},
-    )
+    sorted_tags = sorted(tags)
     try:
+        payload = json.dumps({'tags': sorted_tags}).encode('utf-8')
+        req = urllib.request.Request(
+            url,
+            data=payload,
+            method='POST',
+            headers={'Content-Type': 'application/json', 'X-Revalidate-Secret': secret},
+        )
         with urllib.request.urlopen(req, timeout=_TIMEOUT) as resp:
             resp.read()
-        _logger.info("website_api: revalidated tags %s", sorted(tags))
-    except (urllib.error.URLError, OSError):
+        _logger.info("website_api: revalidated tags %s", sorted_tags)
+    except Exception:  # noqa: BLE001 - a post-commit notifier must never raise
         _logger.warning(
             "website_api: revalidation POST failed for tags %s; "
-            "the frontend TTL will heal this", sorted(tags), exc_info=True,
+            "the frontend TTL will heal this", sorted_tags, exc_info=True,
         )
