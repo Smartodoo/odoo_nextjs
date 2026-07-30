@@ -29,7 +29,7 @@ def allowed_company_ids(website, user):
 
 
 def apply_request_context():
-    """Resolve the current website and bind its company into the request env.
+    """Resolve the current website and bind it, plus a safe company set, into env.
 
     Odoo's own storefront controllers get this from the frontend dispatch chain,
     which our /api/v1 routes deliberately bypass. Without website_id in the
