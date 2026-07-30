@@ -1,10 +1,21 @@
+import json
+from unittest.mock import patch
+
 from psycopg2 import IntegrityError
 
-from odoo.exceptions import AccessError, MissingError, UserError, ValidationError
+from odoo.exceptions import (
+    AccessDenied,
+    AccessError,
+    ConcurrencyError,
+    MissingError,
+    UserError,
+    ValidationError,
+)
 from odoo.tests import TransactionCase, tagged
 
+from ..utils.context import allowed_company_ids
 from ..utils.response import ApiError, map_exception
-from ..utils.revalidate import _DATA_KEY, _register_revalidate
+from ..utils.revalidate import _DATA_KEY, _post_tags, _register_revalidate
 
 
 @tagged('post_install', '-at_install')
@@ -41,6 +52,134 @@ class TestErrorMap(TransactionCase):
         # naive isinstance(exc, UserError) check first would swallow them as 422.
         self.assertEqual(map_exception(AccessError('nope'))[0], 403)
         self.assertEqual(map_exception(MissingError('gone'))[0], 404)
+
+    def test_access_denied_maps_to_401_not_422(self):
+        # AccessDenied subclasses UserError but is a SIBLING of AccessError, so
+        # without its own row it falls through to UserError and returns 422.
+        # An authentication failure is 401, never "unprocessable entity".
+        self.assertEqual(map_exception(AccessDenied())[:2], (401, 'unauthorized'))
+
+    def test_concurrency_error_maps_to_409(self):
+        self.assertEqual(map_exception(ConcurrencyError('clash'))[:2], (409, 'conflict'))
+
+
+@tagged('post_install', '-at_install')
+class TestErrorMessageLeakage(TransactionCase):
+    """The envelope must not disclose internals to the caller (I-3)."""
+
+    def test_access_error_message_does_not_leak_the_model_name(self):
+        # Odoo's own AccessError text names the user id and the technical model.
+        real = AccessError(
+            "Sorry, Public user (id=3) doesn't have 'read' access to: "
+            "- Headless CMS Page (website_api.block_page)"
+        )
+        message = map_exception(real)[2]
+        self.assertNotIn('website_api.block_page', message)
+        self.assertNotIn('id=3', message)
+
+    def test_access_denied_message_does_not_echo_the_exception(self):
+        message = map_exception(AccessDenied('wrong password for user bob'))[2]
+        self.assertNotIn('bob', message)
+
+    def test_integrity_error_message_does_not_leak_constraint_detail(self):
+        real = IntegrityError(
+            'duplicate key value violates unique constraint '
+            '"website_api_block_page_slug_website_uniq"\nDETAIL:  Key (slug)=(about-us) exists.'
+        )
+        message = map_exception(real)[2]
+        self.assertNotIn('slug', message)
+        self.assertNotIn('about-us', message)
+
+    def test_user_facing_errors_are_still_echoed(self):
+        # These are written BY developers FOR end users; hiding them would make
+        # the API useless. Only the internals-bearing classes are redacted.
+        self.assertEqual(map_exception(UserError('Quantity must be positive'))[2],
+                         'Quantity must be positive')
+        self.assertEqual(map_exception(ValidationError('Slug is required'))[2],
+                         'Slug is required')
+
+
+@tagged('post_install', '-at_install')
+class TestRevalidatePost(TransactionCase):
+    """Cover the actual Odoo -> Next.js wire contract (I-6) and C-1."""
+
+    def test_post_tags_sends_a_json_post_with_the_secret_header(self):
+        with patch('urllib.request.urlopen') as urlopen:
+            _post_tags('http://127.0.0.1:3100/api/revalidate', 's3cret', {'page:b', 'page:a'})
+            self.assertEqual(urlopen.call_count, 1)
+            req = urlopen.call_args.args[0]
+
+        self.assertEqual(req.get_method(), 'POST')
+        self.assertEqual(req.full_url, 'http://127.0.0.1:3100/api/revalidate')
+        # Header keys are capitalised by urllib, so compare case-insensitively.
+        headers = {k.lower(): v for k, v in req.header_items()}
+        self.assertEqual(headers['content-type'], 'application/json')
+        self.assertEqual(headers['x-revalidate-secret'], 's3cret')
+        self.assertEqual(json.loads(req.data.decode()), {'tags': ['page:a', 'page:b']})
+
+    def test_post_tags_uses_a_short_timeout(self):
+        with patch('urllib.request.urlopen') as urlopen:
+            _post_tags('http://127.0.0.1:3100/api/revalidate', 's', {'page:a'})
+        self.assertLessEqual(urlopen.call_args.kwargs['timeout'], 2)
+
+    def test_transport_failure_does_not_propagate(self):
+        with patch('urllib.request.urlopen', side_effect=OSError('connection refused')):
+            _post_tags('http://127.0.0.1:3100/api/revalidate', 's', {'page:a'})
+
+    def test_unexpected_error_does_not_propagate(self):
+        # C-1 REGRESSION: this runs as a post-commit callback, AFTER the SQL
+        # commit already succeeded. Raising here 500s a write that did commit,
+        # skips every other module's post-commit callback, and leaves the
+        # cursor's Callbacks state dirty for the next transaction.
+        with patch('urllib.request.urlopen', side_effect=RuntimeError('boom')):
+            _post_tags('http://127.0.0.1:3100/api/revalidate', 's', {'page:a'})
+
+    def test_malformed_url_does_not_propagate(self):
+        # C-1: urllib.request.Request('not a url') raises ValueError before any
+        # network call, so building the Request outside the try was fatal.
+        _post_tags('not a url', 's', {'page:a'})
+
+
+@tagged('post_install', '-at_install')
+class TestCompanyBinding(TransactionCase):
+    """I-5: binding the website company must never raise for the caller."""
+
+    def setUp(self):
+        super().setUp()
+        self.website = self.env['website'].search([], limit=1)
+        self.other_company = self.env['res.company'].create({'name': 'Unrelated Co'})
+
+    def test_public_user_gets_the_website_company(self):
+        public = self.website.user_id
+        self.assertEqual(allowed_company_ids(self.website, public), [self.website.company_id.id])
+
+    def test_member_of_the_website_company_gets_it(self):
+        user = self.env['res.users'].create({
+            'name': 'Member', 'login': 'wapi-member',
+            'company_id': self.website.company_id.id,
+            'company_ids': [(6, 0, [self.website.company_id.id])],
+        })
+        self.assertEqual(allowed_company_ids(self.website, user), [self.website.company_id.id])
+
+    def test_outsider_falls_back_to_their_own_company(self):
+        # Forcing the website company here makes env.company raise AccessError
+        # lazily, deep inside unrelated code, with no useful stack.
+        user = self.env['res.users'].create({
+            'name': 'Outsider', 'login': 'wapi-outsider',
+            'company_id': self.other_company.id,
+            'company_ids': [(6, 0, [self.other_company.id])],
+        })
+        self.assertEqual(allowed_company_ids(self.website, user), [self.other_company.id])
+
+    def test_outsider_binding_does_not_raise_on_env_company(self):
+        user = self.env['res.users'].create({
+            'name': 'Outsider2', 'login': 'wapi-outsider2',
+            'company_id': self.other_company.id,
+            'company_ids': [(6, 0, [self.other_company.id])],
+        })
+        env = self.env(user=user, context=dict(
+            self.env.context, allowed_company_ids=allowed_company_ids(self.website, user)))
+        self.assertTrue(env.company)  # would raise AccessError before the fix
 
 
 @tagged('post_install', '-at_install')

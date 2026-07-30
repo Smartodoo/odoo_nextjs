@@ -49,3 +49,25 @@ class TestPages(HttpCase):
     def test_csrf_token_cookie_is_seeded_on_a_safe_get(self):
         response = self.url_open('/api/v1/pages/about-us')
         self.assertIn('csrf_token', response.cookies.get_dict())
+
+    def test_unset_content_json_reads_back_falsy_not_an_empty_list(self):
+        # I-8: fields.Json stores an empty value as SQL NULL (convert_to_column
+        # returns None for anything falsy) and reads it back as False, so no
+        # default= can ever make this field yield []. Consumers must therefore
+        # write `page.content_json or []` — this test pins that contract down so
+        # a future "let's add a default back" change fails loudly.
+        page = self.env['website_api.block_page'].create({
+            'name': 'No Blocks', 'slug': 'no-blocks', 'is_published': True,
+        })
+        self.assertIs(page.content_json, False)
+        # And it survives a cache round-trip, i.e. it is what the DB holds.
+        page.invalidate_recordset(['content_json'])
+        self.assertIs(page.content_json, False)
+
+    def test_page_without_blocks_still_returns_an_empty_list(self):
+        self.env['website_api.block_page'].create({
+            'name': 'Bare', 'slug': 'bare', 'is_published': True,
+        })
+        self.env.flush_all()
+        body = self.url_open('/api/v1/pages/bare').json()
+        self.assertEqual(body['data']['blocks'], [])
