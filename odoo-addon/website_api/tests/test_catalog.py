@@ -89,3 +89,59 @@ class TestCatalogEndpoints(HttpCase):
     def test_categories_endpoint_returns_a_list(self):
         body = self.url_open('/api/v1/catalog/categories').json()
         self.assertIsInstance(body['data']['items'], list)
+
+
+@tagged('post_install', '-at_install')
+class TestCatalogQueryCost(HttpCase):
+    """A listing must batch. If query count grows with rows, serialisation is
+    calling per-record methods in a loop.
+
+    Adapted from the plan's assertQueryCount(__system__=200) form on purpose.
+    assertQueryCount asserts an ABSOLUTE UPPER BOUND (odoo/tests/common.py:649-658
+    fails only when count > expected), so a ceiling of 200 would happily accept a
+    40-row N+1 costing ~90 queries - it could not detect the regression it is
+    named for. The intent is preserved by measuring both requests and comparing
+    them RELATIVELY: a batched listing costs the same whether it returns 5 rows
+    or 40.
+    """
+
+    # Slack for incidental per-request work (session, routing) that is unrelated
+    # to row count. An N+1 over 35 extra rows costs far more than this.
+    SLACK = 2
+
+    def _query_cost(self, url):
+        """Queries issued while serving one request. HttpCase shares the test
+        cursor with the request thread, so sql_log_count sees them."""
+        self.env.flush_all()
+        self.env.cr.flush()
+        before = self.cr.sql_log_count
+        response = self.url_open(url)
+        self.assertEqual(response.status_code, 200)
+        return self.cr.sql_log_count - before, response.json()
+
+    def test_listing_query_count_does_not_scale_with_row_count(self):
+        Template = self.env['product.template']
+        Template.create([
+            {'name': f'E2E Bulk {i}', 'list_price': 10.0, 'is_published': True}
+            for i in range(60)
+        ])
+        self.env.flush_all()
+
+        # Warm the routing map and session so the first request's fixed setup
+        # cost does not masquerade as row-dependent cost.
+        self.url_open('/api/v1/catalog/products?limit=1')
+
+        cost_few, few = self._query_cost('/api/v1/catalog/products?limit=5')
+        cost_many, many = self._query_cost('/api/v1/catalog/products?limit=40')
+
+        # Guard the guard: if the catalog were too small, both requests would
+        # return the same rows and the comparison would prove nothing.
+        self.assertEqual(len(few['data']['items']), 5)
+        self.assertEqual(len(many['data']['items']), 40)
+
+        self.assertLessEqual(
+            cost_many, cost_few + self.SLACK,
+            f'listing serialisation scales with row count: {cost_few} queries for '
+            f'5 rows but {cost_many} for 40 - something is calling a per-record '
+            f'method inside the loop in utils/catalog.py',
+        )
