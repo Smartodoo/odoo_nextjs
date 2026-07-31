@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { odooFetch, OdooApiError } from '@/lib/odoo';
+import AddToCartIsland from '@/components/AddToCartIsland';
 import PriceIsland from '@/components/PriceIsland';
 import StockIsland from '@/components/StockIsland';
 
@@ -8,7 +9,9 @@ type ProductDetail = {
   id: number; name: string; sku: string | null; description: string | null;
   list_price: number; image: string;
   seo: { title: string; description: string | null; og_image: string | null };
-  default_combination: { price: number | null };
+  // product_id is the product.product VARIANT, which is what the cart takes;
+  // `id` above is the product.template. Mixing them up adds the wrong record.
+  default_combination: { product_id: number | null; price: number | null };
 };
 
 export const revalidate = 3600;
@@ -74,6 +77,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <div className="mt-6">
         <PriceIsland productId={product.id} fallback={product.list_price} />
         <StockIsland productId={product.id} />
+        {product.default_combination.product_id ? (
+          <AddToCartIsland productId={product.default_combination.product_id} />
+        ) : null}
       </div>
     </main>
   );

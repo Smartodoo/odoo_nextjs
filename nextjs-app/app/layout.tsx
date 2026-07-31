@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import Link from "next/link";
 import "./globals.css";
+import CartProvider from "@/components/CartProvider";
+import MiniCart from "@/components/MiniCart";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -27,7 +30,24 @@ export default function RootLayout({
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      {/*
+        CartProvider wraps everything so the header count is live on every page.
+        `children` stays a server-rendered subtree — passing it through a client
+        provider does not pull the pages into the client bundle, so the ISR
+        catalog pages keep prerendering while the cart stays per-customer.
+      */}
+      <body className="min-h-full flex flex-col">
+        <CartProvider>
+          <header className="flex items-center justify-between border-b px-4 py-3">
+            <Link href="/shop" className="font-semibold">Shop</Link>
+            <nav className="flex items-center gap-4">
+              <MiniCart />
+              <Link href="/login" className="text-sm" data-testid="nav-login">Sign in</Link>
+            </nav>
+          </header>
+          {children}
+        </CartProvider>
+      </body>
     </html>
   );
 }
