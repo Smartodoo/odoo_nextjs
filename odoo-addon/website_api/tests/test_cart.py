@@ -1,3 +1,5 @@
+import json
+
 from odoo.tests import HttpCase, TransactionCase, tagged
 
 from ..utils.cart import serialize_cart, serialize_quote
@@ -128,3 +130,90 @@ class TestCartRead(HttpCase, CartFixtures):
     def test_quote_of_an_empty_cart_is_zero(self):
         body = self.url_open('/api/v1/quote').json()
         self.assertEqual(body['data']['quote']['grand_total'], 0.0)
+
+
+@tagged('post_install', '-at_install')
+class TestCartWrite(HttpCase, CartFixtures):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._seed(cls.env)
+
+    def setUp(self):
+        super().setUp()
+        # Pin the allowlist instead of inheriting whatever this database
+        # happens to carry: the guard rejects an origin-less mutation whenever
+        # the parameter is non-empty, so an unpinned value makes every write
+        # test depend on deployment config.
+        self.env['ir.config_parameter'].sudo().set_param(
+            'website_api.allowed_origins', 'http://localhost:3100')
+
+    def _post(self, path, payload, method='POST'):
+        """Post JSON with a valid double-submit CSRF pair.
+
+        The token is seeded by the Slice 0 guard on any safe GET, so we make one
+        first and echo the cookie back in the header - exactly what the browser
+        client does. Origin goes with it for the same reason: a browser always
+        sends it on a state-changing request, and the guard's allowlist check
+        has nothing to match without it.
+        """
+        self.url_open('/api/v1/me')                      # seeds the csrf_token cookie
+        token = self.opener.cookies.get('csrf_token')
+        return self.url_open(
+            path,
+            data=json.dumps(payload).encode(),
+            headers={
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': token,
+                'Origin': 'http://localhost:3100',
+            },
+            method=method,
+        )
+
+    def test_adding_a_line_creates_a_draft_order_with_odoo_money(self):
+        body = self._post('/api/v1/cart/lines',
+                          {'product_id': self.product.id, 'quantity': 2}).json()
+        cart = body['data']['cart']
+        self.assertEqual(cart['cart_quantity'], 2)
+
+        order = self.env['sale.order'].browse(cart['id'])
+        self.assertEqual(order.state, 'draft')
+        # THE ORACLE ASSERTION: the wire numbers are the ORM's numbers.
+        self.assertEqual(cart['amount_total'], order.amount_total)
+        self.assertEqual(cart['amount_tax'], order.amount_tax)
+        self.assertEqual(cart['lines'][0]['price_subtotal'], order.order_line[0].price_subtotal)
+
+    def test_adding_the_same_variant_twice_sums_one_line(self):
+        # Guards the _cart_find_product_line dedup path (sale_order.py:318).
+        self._post('/api/v1/cart/lines', {'product_id': self.product.id, 'quantity': 2})
+        body = self._post('/api/v1/cart/lines',
+                          {'product_id': self.product.id, 'quantity': 3}).json()
+        cart = body['data']['cart']
+        self.assertEqual(len(cart['lines']), 1, 'dedup failed: a second line was created')
+        self.assertEqual(cart['lines'][0]['qty'], 5)
+
+    def test_unknown_product_is_422(self):
+        response = self._post('/api/v1/cart/lines', {'product_id': 99999999, 'quantity': 1})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error']['code'], 'product_not_addable')
+
+    def test_unpublished_product_cannot_be_added(self):
+        # _is_add_to_cart_allowed is the gate; an unpublished product must not
+        # be purchasable just because the caller guessed its id.
+        hidden = self.env['product.product'].create({
+            'name': 'Hidden Probe', 'list_price': 10.0, 'sale_ok': True,
+            'is_published': False, 'type': 'consu',
+        })
+        response = self._post('/api/v1/cart/lines', {'product_id': hidden.id, 'quantity': 1})
+        self.assertEqual(response.status_code, 422)
+
+    def test_zero_or_negative_quantity_is_rejected_on_add(self):
+        for bad in (0, -3):
+            response = self._post('/api/v1/cart/lines',
+                                  {'product_id': self.product.id, 'quantity': bad})
+            self.assertEqual(response.status_code, 422, f'quantity={bad} was accepted')
+
+    def test_missing_product_id_is_422(self):
+        response = self._post('/api/v1/cart/lines', {'quantity': 1})
+        self.assertEqual(response.status_code, 422)

@@ -19,8 +19,9 @@ from odoo import http
 from odoo.http import request
 
 from ..utils.auth_guard import api_endpoint
+from ..utils.body import json_body, require_id_list, require_int
 from ..utils.cart import serialize_cart, serialize_quote
-from ..utils.response import success
+from ..utils.response import ApiError, success
 
 # Per-customer pricing. Vary:Cookie is belt-and-braces behind Nginx's
 # "never cache a response carrying the session cookie" rule.
@@ -44,3 +45,33 @@ class CartController(http.Controller):
     @api_endpoint()
     def get_quote(self, **kwargs):
         return success({'quote': serialize_quote(request.cart)}, headers=NO_STORE)
+
+    @http.route('/api/v1/cart/lines', type='http', auth='public', methods=['POST'], csrf=False)
+    @api_endpoint()
+    def add_line(self, **kwargs):
+        body = json_body()
+        product_id = require_int(body, 'product_id')
+        quantity = require_int(body, 'quantity', default=1)
+        if quantity <= 0:
+            raise ApiError(422, 'invalid_quantity', 'Quantity must be a positive integer')
+
+        # Validate BEFORE creating a cart, so a bad request never leaves an
+        # empty sale.order behind. _is_add_to_cart_allowed is called on a
+        # sudo()ed product because it reads publish state and sale_ok; the
+        # authorization decision it encodes is Odoo's, not ours.
+        product = request.env['product.product'].browse(product_id).exists()
+        if not product or not product.sudo()._is_add_to_cart_allowed():
+            raise ApiError(422, 'product_not_addable', 'This product cannot be added to the cart')
+
+        order_sudo = request.cart or request.website._create_cart()
+        # _cart_add dedups through _cart_find_product_line and already calls
+        # _verify_cart_after_update (sale_order.py:343) - do not call it again.
+        result = order_sudo._cart_add(
+            product_id=product_id,
+            quantity=quantity,
+            uom_id=require_int(body, 'uom_id') if body.get('uom_id') else None,
+            no_variant_attribute_value_ids=require_id_list(
+                body, 'no_variant_attribute_value_ids'),
+            product_custom_attribute_values=body.get('product_custom_attribute_values') or [],
+        )
+        return _cart_response(order_sudo, warning=result.get('warning') or '')
