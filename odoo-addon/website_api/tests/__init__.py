@@ -12,3 +12,4 @@ from . import test_auth
 from . import test_provider
 from . import test_psp_event
 from . import test_checkout_common
+from . import test_checkout

@@ -7,4 +7,5 @@ from . import body
 from . import cart
 from . import throttle
 from . import merge
+from . import checkout
 from . import auth_guard
