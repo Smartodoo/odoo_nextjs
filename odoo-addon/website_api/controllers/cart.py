@@ -75,3 +75,32 @@ class CartController(http.Controller):
             product_custom_attribute_values=body.get('product_custom_attribute_values') or [],
         )
         return _cart_response(order_sudo, warning=result.get('warning') or '')
+
+    @http.route('/api/v1/cart/lines/<int:line_id>', type='http', auth='public',
+                methods=['PATCH'], csrf=False)
+    @api_endpoint()
+    def update_line(self, line_id, **kwargs):
+        body = json_body()
+        quantity = require_int(body, 'quantity')
+        return self._set_line_quantity(line_id, quantity)
+
+    @http.route('/api/v1/cart/lines/<int:line_id>', type='http', auth='public',
+                methods=['DELETE'], csrf=False)
+    @api_endpoint()
+    def delete_line(self, line_id, **kwargs):
+        return self._set_line_quantity(line_id, 0)
+
+    def _set_line_quantity(self, line_id, quantity):
+        """Set a line's absolute quantity; 0 unlinks it.
+
+        A foreign or stale line_id deliberately returns 200 with a warning
+        rather than 404. _cart_update_line_quantity validates membership in the
+        session's own cart (sale_order.py:413), so no cross-cart write is
+        possible; answering 404 only for ids that exist elsewhere would turn
+        this endpoint into an oracle for other people's line ids.
+        """
+        order_sudo = request.cart
+        if not order_sudo:
+            return _cart_response(order_sudo, warning='Your cart is empty.')
+        result = order_sudo._cart_update_line_quantity(line_id=line_id, quantity=quantity)
+        return _cart_response(order_sudo, warning=result.get('warning') or '')

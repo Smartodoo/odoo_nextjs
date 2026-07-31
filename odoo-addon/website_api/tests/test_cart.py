@@ -217,3 +217,64 @@ class TestCartWrite(HttpCase, CartFixtures):
     def test_missing_product_id_is_422(self):
         response = self._post('/api/v1/cart/lines', {'quantity': 1})
         self.assertEqual(response.status_code, 422)
+
+    def test_patching_a_line_sets_an_absolute_quantity(self):
+        added = self._post('/api/v1/cart/lines',
+                           {'product_id': self.product.id, 'quantity': 2}).json()
+        line_id = added['data']['cart']['lines'][0]['id']
+
+        body = self._post(f'/api/v1/cart/lines/{line_id}', {'quantity': 5},
+                          method='PATCH').json()
+        self.assertEqual(body['data']['cart']['lines'][0]['qty'], 5)
+
+    def test_deleting_a_line_empties_the_cart(self):
+        added = self._post('/api/v1/cart/lines',
+                           {'product_id': self.product.id, 'quantity': 2}).json()
+        line_id = added['data']['cart']['lines'][0]['id']
+
+        body = self._post(f'/api/v1/cart/lines/{line_id}', {}, method='DELETE').json()
+        self.assertEqual(body['data']['cart']['lines'], [])
+        self.assertEqual(body['data']['cart']['cart_quantity'], 0)
+
+    def test_patch_to_zero_removes_the_line(self):
+        added = self._post('/api/v1/cart/lines',
+                           {'product_id': self.product.id, 'quantity': 2}).json()
+        line_id = added['data']['cart']['lines'][0]['id']
+        body = self._post(f'/api/v1/cart/lines/{line_id}', {'quantity': 0},
+                          method='PATCH').json()
+        self.assertEqual(body['data']['cart']['lines'], [])
+
+    def test_a_foreign_line_id_cannot_be_mutated(self):
+        # THE IDOR TEST. Session A owns a line; session B (this one) tries to
+        # change it. Odoo validates line membership in request.cart.order_line,
+        # so the write must not land - and we must NOT 404, because that would
+        # confirm the id exists in someone else's cart.
+        #
+        # This session needs a cart of its own first, or the request short-
+        # circuits on the empty-cart branch and never reaches the membership
+        # check (sale_order.py:413) that is the actual subject here.
+        self._post('/api/v1/cart/lines', {'product_id': self.product.id, 'quantity': 1})
+
+        victim_order = self.env['sale.order'].create({
+            'partner_id': self.env.ref('base.public_partner').id,
+            'website_id': self.website.id,
+        })
+        victim_line = self.env['sale.order.line'].create({
+            'order_id': victim_order.id,
+            'product_id': self.product.id,
+            'product_uom_qty': 7,
+        })
+
+        response = self._post(f'/api/v1/cart/lines/{victim_line.id}', {'quantity': 99},
+                              method='PATCH')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['data']['cart']['warning'],
+                        'a foreign line id should return a warning, not silence')
+
+        victim_line.invalidate_recordset(['product_uom_qty'])
+        self.assertEqual(victim_line.product_uom_qty, 7,
+                         'IDOR: another session\'s line was modified')
+
+    def test_a_nonexistent_line_id_does_not_leak_existence(self):
+        response = self._post('/api/v1/cart/lines/99999999', {'quantity': 2}, method='PATCH')
+        self.assertEqual(response.status_code, 200)
