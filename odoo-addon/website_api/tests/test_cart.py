@@ -278,3 +278,83 @@ class TestCartWrite(HttpCase, CartFixtures):
     def test_a_nonexistent_line_id_does_not_leak_existence(self):
         response = self._post('/api/v1/cart/lines/99999999', {'quantity': 2}, method='PATCH')
         self.assertEqual(response.status_code, 200)
+
+
+@tagged('post_install', '-at_install')
+class TestCartCsrf(HttpCase, CartFixtures):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._seed(cls.env)
+
+    def setUp(self):
+        super().setUp()
+        self.env['ir.config_parameter'].sudo().set_param(
+            'website_api.allowed_origins', 'http://localhost:3100')
+        self.url_open('/api/v1/me')  # seed the csrf_token cookie
+        self.token = self.opener.cookies.get('csrf_token')
+
+    def _lines_count(self):
+        return self.env['sale.order.line'].search_count(
+            [('product_id', '=', self.product.id)])
+
+    def _add(self, headers):
+        return self.url_open(
+            '/api/v1/cart/lines',
+            data=json.dumps({'product_id': self.product.id, 'quantity': 1}).encode(),
+            headers={'Content-Type': 'application/json', **headers},
+        )
+
+    def test_a_forged_origin_is_rejected_and_writes_nothing(self):
+        before = self._lines_count()
+        response = self._add({'X-CSRF-Token': self.token, 'Origin': 'https://evil.example'})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()['error']['code'], 'origin_rejected')
+        self.env.invalidate_all()
+        self.assertEqual(self._lines_count(), before, 'a forged-origin request wrote a line')
+
+    def test_a_missing_csrf_token_is_rejected(self):
+        before = self._lines_count()
+        response = self._add({'Origin': 'http://localhost:3100'})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()['error']['code'], 'csrf_failed')
+        self.env.invalidate_all()
+        self.assertEqual(self._lines_count(), before)
+
+    def test_a_mismatched_csrf_token_is_rejected(self):
+        response = self._add({'X-CSRF-Token': 'not-the-cookie-value',
+                              'Origin': 'http://localhost:3100'})
+        self.assertEqual(response.status_code, 403)
+
+    def test_a_matching_token_and_allowed_origin_succeeds(self):
+        # The positive control. Without it the three tests above would still
+        # pass if the endpoint were simply broken.
+        response = self._add({'X-CSRF-Token': self.token, 'Origin': 'http://localhost:3100'})
+        self.assertEqual(response.status_code, 200)
+
+
+@tagged('post_install', '-at_install')
+class TestCartUrlSurface(HttpCase):
+
+    def test_no_cart_route_accepts_an_order_id(self):
+        """Contract test against a future IDOR regression.
+
+        The cart is session-bound. If someone ever adds /api/v1/cart/<int:id>,
+        authorization silently moves from "the session owns this cart" to
+        "the caller knows the number", and that is exactly the mistake this
+        project's locked decisions exist to prevent.
+        """
+        cart_rules = [
+            rule for rule in self.env['ir.http'].routing_map().iter_rules()
+            if rule.rule.startswith('/api/v1/cart') or rule.rule.startswith('/api/v1/quote')
+        ]
+        self.assertTrue(cart_rules, 'cart routes are not registered at all')
+        for rule in cart_rules:
+            self.assertNotIn(
+                'order_id', rule.arguments,
+                f'{rule.rule} accepts an order id; the cart must come from the session')
+            for argument in rule.arguments:
+                self.assertEqual(
+                    argument, 'line_id',
+                    f'{rule.rule} takes an unexpected path argument {argument!r}')
