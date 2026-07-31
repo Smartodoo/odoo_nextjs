@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { formatMoney } from '@/lib/money';
 import { odooFetch } from '@/lib/odoo';
 import type { BlockProps } from '@/lib/blocks';
 
@@ -7,6 +8,7 @@ type ProductListItem = {
   name: string;
   slug: string;
   list_price: number;
+  currency: string;
   image: string;
 };
 
@@ -77,7 +79,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
                 </h3>
                 {/* Anonymous list price only — the shared cache stays anonymous. */}
                 <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                  {product.list_price.toFixed(2)}
+                  {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>
             </li>

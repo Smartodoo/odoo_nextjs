@@ -3,7 +3,8 @@ from odoo.http import request
 
 from ..utils.auth_guard import api_endpoint
 from ..utils.catalog import (
-    DETAIL_FIELDS, serialize_category, serialize_product_detail, serialize_product_list,
+    DETAIL_FIELDS, _currency_code, serialize_category, serialize_product_detail,
+    serialize_product_list,
 )
 from ..utils.query import build_domain, parse_pagination
 from ..utils.response import ApiError, success
@@ -72,6 +73,11 @@ class CatalogController(http.Controller):
             'price': info.get('price'),
             'list_price': info.get('list_price'),
             'has_discounted_price': info.get('has_discounted_price'),
+            # The customer's DISPLAYED currency: this route is pricelist-aware,
+            # so it can differ from the anonymous catalogue currency. The price
+            # island would otherwise relabel a converted amount with the shop
+            # listing's code.
+            'currency': _currency_code(info.get('currency')),
         }, headers=NO_STORE)
 
     @http.route('/api/v1/catalog/products/<int:product_id>/availability', type='http',

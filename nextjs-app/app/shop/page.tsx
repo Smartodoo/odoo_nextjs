@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import { formatMoney } from '@/lib/money';
 import { odooFetch } from '@/lib/odoo';
 
 type ProductListItem = {
   id: number; name: string; slug: string; list_price: number; image: string;
+  currency: string;
 };
 
 export const revalidate = 3600;
@@ -54,7 +56,7 @@ export default async function ShopPage() {
                 </h2>
                 {/* Anonymous list price only - the shared cache must stay anonymous. */}
                 <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-                  {product.list_price.toFixed(2)}
+                  {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>
             </li>

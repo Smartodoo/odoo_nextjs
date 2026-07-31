@@ -101,6 +101,54 @@ class TestCatalogEndpoints(HttpCase):
         body = self.url_open('/api/v1/catalog/categories').json()
         self.assertIsInstance(body['data']['items'], list)
 
+    # -- currency --------------------------------------------------------
+    # Every payload that carries a price carries the ISO code that price is
+    # denominated in. Without it the storefront can only print a bare number,
+    # and "1500.00" is not a price.
+    def _company_currency(self):
+        return self.published.currency_id.name
+
+    def test_listing_labels_the_price_with_its_currency(self):
+        data = self.url_open(
+            '/api/v1/catalog/products?q=Blue+Chair').json()['data']
+        item = next(i for i in data['items'] if i['id'] == self.published.id)
+        self.assertEqual(item['list_price'], 99.0)
+        self.assertEqual(item['currency'], self._company_currency())
+        # An ISO 4217 code, not a symbol: Intl.NumberFormat places the symbol
+        # per the READER's locale, which a hardcoded '$' cannot do.
+        self.assertRegex(item['currency'], r'^[A-Z]{3}$')
+
+    def test_detail_labels_both_prices_with_their_own_currency(self):
+        data = self.url_open(
+            f'/api/v1/catalog/products/{self.published.id}').json()['data']
+        self.assertEqual(data['currency'], self._company_currency())
+        # default_combination is pricelist-converted, so it carries its OWN
+        # code rather than inheriting the catalogue one.
+        self.assertRegex(data['default_combination']['currency'], r'^[A-Z]{3}$')
+
+    def test_offer_labels_the_personalised_price(self):
+        data = self.url_open(
+            f'/api/v1/catalog/products/{self.published.id}/offer'
+        ).json()['data']
+        self.assertRegex(data['currency'], r'^[A-Z]{3}$')
+
+    def test_currency_is_readable_anonymously(self):
+        # res.currency is public-readable (base ir.model.access.csv:59), but
+        # this pins it: reading a related model on an anonymous endpoint is
+        # exactly how the events endpoint once 403'd on res.partner. Assert
+        # a 200 AND a populated code — a 403 would surface as an error
+        # envelope with no 'items' key at all.
+        self.env.invalidate_all()
+        response = self.url_open(
+            '/api/v1/catalog/products?q=Blue+Chair')
+        self.assertEqual(response.status_code, 200)
+        item = next(i for i in response.json()['data']['items']
+                    if i['id'] == self.published.id)
+        self.assertTrue(item['currency'])
+
+
+
+
 
 @tagged('post_install', '-at_install')
 class TestCatalogQueryCost(HttpCase):
