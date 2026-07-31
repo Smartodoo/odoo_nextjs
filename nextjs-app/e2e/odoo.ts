@@ -97,3 +97,41 @@ export async function setConfigParam(
   }
   await callKw(context, CONFIG_MODEL, 'set_param', [key, value]);
 }
+
+const PRODUCT_MODEL = 'product.template';
+const REDIRECT_MODEL = 'website_api.redirect';
+
+export async function createProduct(
+  context: APIRequestContext,
+  values: Record<string, unknown>,
+): Promise<number> {
+  return callKw<number>(context, PRODUCT_MODEL, 'create', [values]);
+}
+
+export async function writeProduct(
+  context: APIRequestContext,
+  id: number,
+  values: Record<string, unknown>,
+): Promise<boolean> {
+  return callKw<boolean>(context, PRODUCT_MODEL, 'write', [[id], values]);
+}
+
+export async function deleteProductsByName(context: APIRequestContext, prefix: string) {
+  const ids = await callKw<number[]>(
+    context, PRODUCT_MODEL, 'search', [[['name', 'like', prefix]]]);
+  if (ids.length) await callKw(context, PRODUCT_MODEL, 'unlink', [ids]);
+}
+
+/**
+ * Redirect rows outlive the products that produced them, by design — that is
+ * the whole point of a 301 store. The suite still has to sweep its own, or
+ * every run leaves another dead row in the map the proxy hydrates.
+ */
+export async function deleteRedirectsMatching(context: APIRequestContext, fragment: string) {
+  const ids = await callKw<number[]>(
+    context, REDIRECT_MODEL, 'search',
+    [[['from_path', 'like', fragment]]],
+    { context: { active_test: false } },
+  );
+  if (ids.length) await callKw(context, REDIRECT_MODEL, 'unlink', [ids]);
+}
