@@ -6,6 +6,12 @@ import { psp } from '@/lib/psp';
 // No cookie, no CSRF, no session. Authenticated solely by the PSP signature.
 export const dynamic = 'force-dynamic';
 
+// `force-dynamic` governs rendering, NOT the response headers: Next 16 sends
+// this route's responses with no Cache-Control at all (measured, not assumed).
+// The nginx carve-out adds one in production, but a settle acknowledgement must
+// not be cacheable because of what happens to sit in front of it.
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
 export async function POST(request: Request): Promise<NextResponse> {
   // MUST be the raw text. Parsing to JSON and re-serialising would reorder keys
   // and change whitespace, and the signature covers the exact bytes.
@@ -16,7 +22,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   const event = psp().parseWebhook(rawBody, signature);
   if (!event) {
     // 400, and nothing else happens. A forged event must not reach Odoo.
-    return NextResponse.json({ error: 'bad_signature' }, { status: 400 });
+    return NextResponse.json({ error: 'bad_signature' }, { status: 400, headers: NO_STORE });
   }
 
   const result = await settle(event);
@@ -30,7 +36,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     // settled:false — the retry loop self-terminates. Harmless-but-useless
     // retries are the price of never acking a mismatched capture; the mismatch
     // itself is Slice 5 reconciliation material.
-    return NextResponse.json({ error: 'settle_failed' }, { status: 502 });
+    return NextResponse.json({ error: 'settle_failed' }, { status: 502, headers: NO_STORE });
   }
-  return NextResponse.json({ received: true });
+  return NextResponse.json({ received: true }, { headers: NO_STORE });
 }
