@@ -10,7 +10,9 @@ Deployment: same server behind Nginx. **Routing standard — `/api/v1/*` → Odo
 
 ## Current state
 
-**Slices 0, 1 and 2 are COMPLETE and verified**: 128 Odoo tests + 22 Playwright e2e passing, 0 failures. Slice 2 shipped the cart/quote API, headless login (password + TOTP), the guest→user cart merge, and the Next.js cart/login islands. Slices 3–5 are specced but not implemented.
+**Slices 0–3 are COMPLETE and verified**: 195 Odoo tests + 32 Playwright e2e passing, 0 failures. Slice 3 shipped the checkout API (contact/address/delivery/transaction/order-read), the HMAC settle endpoint, the PSP driver seam, and the Next.js checkout flow. Slices 4–5 are specced but not implemented.
+
+**Deployment prerequisite added by Slice 3:** a chart of accounts must be loaded or no payment can post — run `odoo-addon/website_api/tools/load_chart_of_accounts.py` once per database (idempotent).
 
 Work is organised as slices. Read [`docs/superpowers/specs/2026-07-31-roadmap.md`](docs/superpowers/specs/2026-07-31-roadmap.md) first — it holds the decision log and links every slice spec. Each spec ends with an authoritative **Reconciliation resolutions** section that overrides contradictory body text.
 
@@ -23,6 +25,7 @@ Work is organised as slices. Read [`docs/superpowers/specs/2026-07-31-roadmap.md
 - **Odoo is the pricing oracle.** Never compute money (tax, pricelists, promotions) in TypeScript; round-trip a real `sale.order`.
 - **REST, `type='http'` only.** Never `type='json'` — it re-imposes a JSON-RPC envelope and breaks the custom one.
 - **ISR revalidation fires post-commit**, never from inside `write()`.
+- **Payment (Slice 3), five non-negotiables.** The charge amount comes from `sale.order.amount_total`, re-read at summary, at tx creation and at settle — never from the client. Card fields are provider-hosted (PCI SAQ-A). **The signature-verified webhook is the sole source of truth**: no browser-reachable route calls `action_confirm`. Odoo records the payment idempotently on the PSP intent id. Order state on the confirmation page is polled from Odoo, never inferred from the PSP redirect. **PSP credentials live in Next.js only**; Odoo holds the `payment.transaction` / `account.payment` ledger and no secrets.
 
 ## Repository layout
 
@@ -35,10 +38,19 @@ odoo-addon/website_api/
   utils/body.py         json_body() + require_int/require_id_list for type='http' routes
   utils/merge.py        merge_guest_cart() — the guest→user cart reconciliation
   utils/throttle.py     per-account login throttle (PROCESS-local; Nginx zone is the real line)
-  controllers/          pages.py, me.py, catalog.py, seo.py, cart.py, auth.py
+  utils/checkout.py     checkout summary projection (zero money arithmetic)
+  utils/partner.py      guest binding anti-takeover rule + address writes
+  utils/hmac_guard.py   settle signature + replay window; FAILS CLOSED on an unset secret
+  controllers/          pages.py, me.py, catalog.py, seo.py, cart.py, auth.py,
+                        checkout.py, psp_internal.py (the sole confirm authority)
   models/website_block.py   website_api.block_page (model name differs from file name)
-nextjs-app/             App Router; lib/odoo.ts, lib/cart.ts, components/blocks/, components/*Island.tsx,
-                        app/[[...slug]], app/shop, app/cart, app/login, app/api/revalidate
+  models/psp_event.py       website_api.psp_event — shared webhook dedup + HMAC nonce store
+  tools/load_chart_of_accounts.py   deploy prerequisite; no CoA ⇒ no payment can post
+nextjs-app/             App Router; lib/odoo.ts, lib/cart.ts, lib/checkout.ts, lib/odooSettle.ts,
+                        lib/psp/ (driver seam: stripe | fake, sharing one signature verifier),
+                        components/blocks/, components/checkout/, components/*Island.tsx,
+                        app/[[...slug]], app/shop, app/cart, app/login, app/checkout,
+                        app/api/revalidate, app/api/psp/{create-intent,webhook,fake-confirm}
 deploy/nginx.conf.example
 docs/superpowers/{specs,plans}/
 ```
@@ -83,6 +95,28 @@ cd nextjs-app && npm run test:e2e
 - With MFA pending, `http.py:1226` still runs `request.env = env(user=self.uid, ...)` with `self.uid` None, and `Environment.__call__` reads None as "keep the current user" — i.e. `pre_uid`. Nothing after that line may read business data or echo the user back.
 - Route `readonly` defaults to `auth == 'none'` (`http.py:924`), so `auth='public'` routes get a read/write cursor — cart writes work without an explicit flag.
 - **The CSRF guard answers the same `403 csrf_failed` for a MISSING cookie as for a mismatched token.** Any test that fires a mutation before the cookie has been seeded goes green without exercising the comparison. Await a safe GET first, then assert the cookie exists.
+
+### Checkout and payment (Slice 3)
+
+**Accounting is a hard prerequisite.** `_create_payment` needs a bank journal plus an `account.payment.method.line` carrying an outstanding-receipts account, or `action_post()` raises "You can't create a new payment without an outstanding payments/receipts account" (`account/models/account_payment.py:285-288`). Odoo *does* try to auto-load a chart on install, but the hook at `account/models/ir_module.py:64-84` is guarded by `len(self) == 1` on the `ir.module.module` write — install several modules in one `-i` batch and it silently never arms. That is how this DB ended up with `account` installed and zero `account_account` rows. Loading `generic_coa` also forces the company currency to **USD** (`template_generic_coa.py:37` + `chart_template.py:505-509`).
+
+- **`post_init_hook` does not fire on `-u` (upgrade), only on install** (`odoo/modules/loading.py:227-230`). Setup logic a running database needs must live in an idempotent model method invoked from a `<function>` element **outside** any `noupdate="1"` block.
+- **`_activate_default_pms()` only runs from `payment.provider.write()` when a provider leaves `disabled`** (`payment/models/payment_provider.py:344-356`). A record created by XML already in `state='test'` never triggers it, so its `payment.method` stays `active=False`. Call it explicitly, and *after* `_setup_provider` — `_ensure_payment_method_line` returns silently (`account_payment/models/payment_provider.py:29-30`) if the `account.payment.method` does not exist yet.
+- **`payment.transaction.payment_method_id` is `required=True`** (`payment_transaction.py:41-43`). All 214 shipped `payment.method` records are `active=False`.
+- **Odoo 19 replaced the provider pipeline.** It is `_process(provider_code, payment_data)` → `_validate_amount` → `_apply_updates` (`payment_transaction.py:725-742`). `_handle_notification_data` and `_finalize_post_processing` **do not exist** (0 hits repo-wide). Providers override `_extract_reference`, `_extract_amount_data` and `_apply_updates`; returning `None` from `_extract_amount_data` skips amount validation (correct for a failed capture of 0).
+- **`_process` returns early when `tx.state == 'error'`** (`:736-738`), so a transaction poisoned by a bad capture can **never** be settled again — even by a correct retry. `_set_done` accepting `'error'` as a source state is irrelevant because `_apply_updates` is never reached.
+- **`_update_state` is idempotent and returns only the records it actually transitioned** (`:1011-1040`); already-in-target is skipped with an info log, wrong-state gets a warning. Neither raises. **A second `_set_done()` returns an empty recordset** — never assert on its truthiness.
+- `_set_error(message)` takes a **positional** message; `_set_done(*, state_message=…)` is **keyword-only**. The cancelled state key is **`'cancel'`**, not `'canceled'`.
+- **The double-payment guard is at the call site**, not inside `_create_payment` (`account_payment/models/payment_transaction.py:106-121`): `operation != 'validation'` AND `not tx.payment_id` AND no child tx in `done`/`cancel`.
+- **A `pending`/`authorized`/`done` transaction EVICTS the session cart.** `_get_and_cache_current_cart` calls `sale_reset()` whenever `get_portal_last_transaction()` is in those states (`website_sale/models/website.py:789-796`), and `_get_last` skips drafts. This is why `POST /checkout/transaction` leaves the tx in **`draft`** until settle — calling `_set_pending()` there makes every subsequent `request.cart` route 404, including the payment retry. Post-settle eviction is desired (the shopper gets a fresh cart).
+- **`account.payment.state` is `in_process`, not `paid`, after settle.** `paid` needs an `asset_cash` outstanding account (`account/models/account_payment.py:1055-1058`); `generic_coa`'s Outstanding Receipts is `asset_current`, so `paid` only arrives with bank reconciliation.
+- **`delivery.carrier.free_over` is a Boolean; the threshold is the separate `amount` field** (`delivery_carrier.py:90-95`), and free-over is skipped entirely for `delivery_type='base_on_rule'` (`:339-347`). `rate_shipment` returns both `price` (charged) and `carrier_price` (pre-free-over).
+- **`delivery.carrier.fixed_price` is stored on `product_id.list_price`** (`delivery_carrier.py:385-390`). Two carriers sharing one delivery product quote **one** price — creating the second silently reprices the first.
+- **Do NOT depend on `payment_stripe`.** It exists in core addons, but it stores the PSP secret key on the `payment.provider` record and ships its own `/payment/stripe/webhook` controller — a second uncontrolled path that can confirm an order. We reuse only `payment/utils.py` (`to_minor_currency_units` / `to_major_currency_units`, `:124-169`), which is the only sanctioned place a monetary value changes units.
+- **Order names are sequential (`S00042`), so a reference authorizes nothing**, and after `action_confirm` the order is no longer the session cart. `GET /checkout/order/<ref>` authorizes on `request.session['website_api_order_refs']` or commercial-partner match, and answers the **same 404** for "unknown" and "not yours".
+- Odoo 19 renamed `res.users.groups_id` → **`group_ids`** (`base/models/res_users.py:257`).
+- `res.users.create` does **not** copy `login` onto the delegated `res.partner.email`. A fixture user created without an explicit `email` is invisible to the guest anti-takeover guard.
+- `%` and `_` are legal in email local parts, so an `=ilike` partner lookup must wrap the value in `odoo.tools.escape_psql` or it matches other partners.
 
 ## Next.js gotchas
 
