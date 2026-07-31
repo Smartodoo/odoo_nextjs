@@ -237,3 +237,32 @@ class CheckoutController(http.Controller):
         # amount_paid only counts authorized/done, so nothing over-reports.
         _remember_order_ref(order_sudo)
         return success({'transaction': _transaction_payload(tx)}, headers=NO_STORE)
+
+    @http.route('/api/v1/checkout/order/<string:ref>', type='http', auth='public',
+                methods=['GET'], csrf=False)
+    @api_endpoint()
+    def order_state(self, ref, **kwargs):
+        order_sudo = request.env['sale.order'].sudo().search([('name', '=', ref)], limit=1)
+        if not order_sudo:
+            raise ApiError(404, 'not_found', 'The requested order does not exist')
+
+        owned_by_session = ref in (request.session.get(SESSION_ORDER_REFS) or [])
+        user = request.env.user
+        owned_by_user = (
+            not user._is_public()
+            and order_sudo.partner_id.commercial_partner_id == user.partner_id.commercial_partner_id
+        )
+        if not owned_by_session and not owned_by_user:
+            # Same 404 as an unknown reference. A 403 here would confirm that a
+            # guessed order number exists.
+            raise ApiError(404, 'not_found', 'The requested order does not exist')
+
+        return success({'order': {
+            'ref': order_sudo.name,
+            'state': order_sudo.state,
+            'is_confirmed': order_sudo.state in ('sale', 'done'),
+            'amount_total': order_sudo.amount_total,
+            'currency': order_sudo.currency_id.name,
+            'amount_paid': order_sudo.amount_paid,
+            'is_paid': order_sudo._is_paid(),
+        }}, headers=NO_STORE)

@@ -341,3 +341,57 @@ class TestCheckoutTransaction(CheckoutCommon):
         # The confirmation endpoint authorizes on this ledger, not on the ref.
         response = self.api_get('/api/v1/checkout/order/%s' % order.name)
         self.assertEqual(response.status_code, 200, response.text)
+
+
+class TestCheckoutOrderRead(CheckoutCommon):
+
+    def _paid_ready_order(self):
+        cart = self.seed_cart()
+        self.api_write('/api/v1/checkout/contact', {'email': 'ada@example.com'})
+        self.api_write('/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+        self.api_write('/api/v1/checkout/delivery', {'carrier_id': self.carrier_fixed.id})
+        self.api_write('/api/v1/checkout/transaction', {'provider_reference': 'pi_read'})
+        return self.env['sale.order'].browse(cart['id']).sudo()
+
+    def test_order_read_reports_odoo_state(self):
+        order = self._paid_ready_order()
+        data = self.json_of(self.api_get('/api/v1/checkout/order/%s' % order.name))['data']['order']
+        self.assertEqual(data['state'], 'draft')
+        self.assertFalse(data['is_confirmed'])
+        self.assertEqual(data['amount_total'], order.amount_total)
+
+    def test_order_read_is_never_cached(self):
+        order = self._paid_ready_order()
+        response = self.api_get('/api/v1/checkout/order/%s' % order.name)
+        self.assertEqual(response.headers.get('Cache-Control'), 'private, no-store')
+
+    def test_a_foreign_reference_is_404_not_another_partners_totals(self):
+        # DENIAL. Order names are sequential, so guessing one is trivial. The
+        # session ledger, not the ref, is the authorization.
+        other = self.env['sale.order'].sudo().create({
+            'partner_id': self.env['res.partner'].sudo().create(
+                {'name': 'Someone else', 'email': 'else@example.com'}).id,
+        })
+        self.addCleanup(other.unlink)
+        self.seed_cart()
+        self.env.flush_all()
+        response = self.api_get('/api/v1/checkout/order/%s' % other.name)
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn(str(other.amount_total), response.text)
+
+    def test_an_unknown_reference_is_404(self):
+        self.assertEqual(self.api_get('/api/v1/checkout/order/S99999999').status_code, 404)
+
+    def test_a_logged_in_partner_can_read_their_own_order_without_the_ledger(self):
+        user = self.env['res.users'].create({
+            'name': 'Portal reader', 'login': 'reader@example.com',
+            'email': 'reader@example.com', 'password': 'reader-password-1',
+            'group_ids': [(6, 0, [self.env.ref('base.group_portal').id])],
+        })
+        self._user_cleanup(user)
+        order = self.env['sale.order'].sudo().create({'partner_id': user.partner_id.id})
+        self.addCleanup(order.unlink)
+        self.env.flush_all()
+        self.authenticate('reader@example.com', 'reader-password-1')
+        response = self.api_get('/api/v1/checkout/order/%s' % order.name)
+        self.assertEqual(response.status_code, 200, response.text)
