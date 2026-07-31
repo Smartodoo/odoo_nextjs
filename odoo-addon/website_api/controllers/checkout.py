@@ -32,6 +32,9 @@ NO_STORE = [('Cache-Control', 'private, no-store'), ('Vary', 'Cookie')]
 
 REQUIRED_ADDRESS_FIELDS = ('name', 'street', 'city', 'zip', 'country_id')
 
+SESSION_ORDER_REFS = 'website_api_order_refs'
+PROVIDER_XMLID = 'website_api.payment_provider_stripe_api'
+
 
 def _require_cart():
     order_sudo = request.cart
@@ -59,6 +62,31 @@ def _cancel_pending_transactions(order_sudo):
     stale = order_sudo.transaction_ids.filtered(lambda t: t.state in ('draft', 'pending'))
     if stale:
         stale._set_canceled("The order changed after this payment was started.")
+
+
+def _remember_order_ref(order_sudo):
+    """Record that THIS session owns this order reference.
+
+    Order names are sequential (S00042), so the reference alone authorizes
+    nothing. After action_confirm the order is no longer the session cart, so
+    request.cart cannot authorize it either. This ledger is what lets a guest
+    read their own confirmation and nobody else's.
+    """
+    refs = list(request.session.get(SESSION_ORDER_REFS) or [])
+    if order_sudo.name not in refs:
+        refs.append(order_sudo.name)
+        request.session[SESSION_ORDER_REFS] = refs
+
+
+def _transaction_payload(tx):
+    # provider_reference is deliberately NOT here: it is the Stripe intent id,
+    # and the browser has no use for it that the client_secret does not
+    # already cover.
+    return {
+        'reference': tx.reference,
+        'amount': tx.amount,
+        'currency': tx.currency_id.name,
+    }
 
 
 class CheckoutController(http.Controller):
@@ -153,3 +181,59 @@ class CheckoutController(http.Controller):
         order_sudo.set_delivery_line(carrier, rate['price'])
         _cancel_pending_transactions(order_sudo)
         return _summary_response(order_sudo)
+
+    @http.route('/api/v1/checkout/transaction', type='http', auth='public',
+                methods=['POST'], csrf=False)
+    @api_endpoint()
+    def transaction(self, **kwargs):
+        # The order is browsed through request.cart, i.e. under the session env,
+        # so Odoo's record rules have already decided the caller owns it. Only
+        # AFTER that do we sudo, and only to write payment.transaction - which
+        # the public user legitimately cannot create.
+        order_sudo = _require_cart()
+        summary = order_sudo._website_api_checkout_summary()
+        if not summary['steps']['ready_to_pay']:
+            raise ApiError(422, 'order_not_ready',
+                           'Complete contact, address and delivery before paying')
+
+        provider_reference = (json_body().get('provider_reference') or '').strip()
+        if not provider_reference:
+            raise ApiError(422, 'invalid_field', "'provider_reference' is required")
+
+        Transaction = request.env['payment.transaction'].sudo()
+        existing = Transaction.search([
+            ('provider_reference', '=', provider_reference),
+            ('provider_code', '=', 'stripe_api'),
+        ], limit=1)
+        if existing:
+            _remember_order_ref(order_sudo)
+            return success({'transaction': _transaction_payload(existing)},
+                           headers=NO_STORE)
+
+        provider = request.env.ref(PROVIDER_XMLID)
+        values = {
+            'provider_id': provider.id,
+            'payment_method_id': request.env.ref('payment.payment_method_card').id,
+            # AUTHORITATIVE. Re-read here, and re-read again at settle.
+            'amount': order_sudo.amount_total,
+            'currency_id': order_sudo.currency_id.id,
+            'partner_id': order_sudo.partner_id.commercial_partner_id.id,
+            'provider_reference': provider_reference,
+            'operation': 'online_direct',
+            'sale_order_ids': [(6, 0, order_sudo.ids)],
+        }
+        # create() computes `reference` from the whole vals dict, and sale's
+        # _compute_reference_prefix reads sale_order_ids out of it
+        # (sale/models/payment_transaction.py:220-241), so the reference comes
+        # out as the order name. Do not pass `reference` ourselves.
+        tx = Transaction.create(values)
+        # The tx STAYS IN DRAFT until the webhook settles. _set_pending here
+        # would make _get_and_cache_current_cart evict the session cart
+        # (website_sale/models/website.py:789-796: sale_reset() whenever the
+        # last tx is pending/authorized/done) and every subsequent checkout
+        # call - including our own idempotency retry above - would 404. Draft
+        # is also the honest state (intent created, nothing paid), _set_done
+        # accepts it directly (payment/models/payment_transaction.py:931), and
+        # amount_paid only counts authorized/done, so nothing over-reports.
+        _remember_order_ref(order_sudo)
+        return success({'transaction': _transaction_payload(tx)}, headers=NO_STORE)

@@ -269,3 +269,75 @@ class TestCheckoutAddress(CheckoutCommon):
                          "the account's own address was rewritten by an order-level change")
         self.assertEqual(order.partner_shipping_id.city, 'Arlington')
         self.assertEqual(order.partner_shipping_id.parent_id, user.partner_id)
+
+
+class TestCheckoutTransaction(CheckoutCommon):
+
+    def _ready_to_pay(self):
+        cart = self.seed_cart()
+        self.api_write('/api/v1/checkout/contact', {'email': 'ada@example.com'})
+        self.api_write('/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+        self.api_write('/api/v1/checkout/delivery', {'carrier_id': self.carrier_fixed.id})
+        return self.env['sale.order'].browse(cart['id']).sudo()
+
+    def test_transaction_amount_is_re_read_from_the_order(self):
+        order = self._ready_to_pay()
+        response = self.api_write('/api/v1/checkout/transaction',
+                                  {'provider_reference': 'pi_1', 'amount': 1})
+        self.assertEqual(response.status_code, 200, response.text)
+        data = self.json_of(response)['data']['transaction']
+
+        tx = self.env['payment.transaction'].sudo().search(
+            [('provider_reference', '=', 'pi_1')])
+        self.assertEqual(len(tx), 1)
+        order.invalidate_recordset()
+        self.assertEqual(tx.amount, order.amount_total,
+                         "the client-sent amount of 1 must have been ignored")
+        self.assertEqual(data['amount'], order.amount_total)
+        # DRAFT on purpose, not pending: _set_pending here would make
+        # _get_and_cache_current_cart evict the session cart
+        # (website_sale/models/website.py:789-796) and 404 every later checkout
+        # call. Draft is also honest - intent created, nothing paid yet - and
+        # _set_done accepts it directly (payment_transaction.py:931).
+        self.assertEqual(tx.state, 'draft')
+
+    def test_the_cart_survives_transaction_creation(self):
+        # Pins the draft-state design above: if someone "fixes" the endpoint
+        # back to _set_pending, the session cart is evicted and this 404s.
+        order = self._ready_to_pay()
+        self.api_write('/api/v1/checkout/transaction', {'provider_reference': 'pi_alive'})
+        response = self.api_get('/api/v1/checkout/summary')
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.json_of(response)['data']['summary']['order_id'], order.id)
+
+    def test_provider_reference_is_never_returned_to_the_browser(self):
+        self._ready_to_pay()
+        response = self.api_write('/api/v1/checkout/transaction',
+                                  {'provider_reference': 'pi_secret'})
+        self.assertNotIn('pi_secret', response.text)
+
+    def test_creating_twice_with_the_same_reference_is_idempotent(self):
+        self._ready_to_pay()
+        first = self.api_write('/api/v1/checkout/transaction', {'provider_reference': 'pi_dup'})
+        second = self.api_write('/api/v1/checkout/transaction', {'provider_reference': 'pi_dup'})
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(
+            self.json_of(first)['data']['transaction']['reference'],
+            self.json_of(second)['data']['transaction']['reference'])
+        self.assertEqual(
+            len(self.env['payment.transaction'].sudo().search(
+                [('provider_reference', '=', 'pi_dup')])), 1)
+
+    def test_transaction_is_refused_when_the_order_is_not_ready(self):
+        self.seed_cart()  # no contact, no address, no carrier
+        response = self.api_write('/api/v1/checkout/transaction',
+                                  {'provider_reference': 'pi_early'})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.json_of(response)['error']['code'], 'order_not_ready')
+
+    def test_transaction_records_the_ref_in_the_session_ledger(self):
+        order = self._ready_to_pay()
+        self.api_write('/api/v1/checkout/transaction', {'provider_reference': 'pi_ledger'})
+        # The confirmation endpoint authorizes on this ledger, not on the ref.
+        response = self.api_get('/api/v1/checkout/order/%s' % order.name)
+        self.assertEqual(response.status_code, 200, response.text)
