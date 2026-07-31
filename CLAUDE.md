@@ -97,6 +97,8 @@ cd nextjs-app && npm run test:e2e
 - `fields.Json` stores falsy values as SQL NULL and reads them back as **`False`**, not `[]` — consumers must use `value or []`.
 - `env.cr.postcommit` is a `Callbacks` with `.add()` and a `.data` dict; `.data` is the per-transaction dedup mechanism.
 - Guard bodies call `request.env.cr.flush()` (not `flush_all()`) so precommit-callback failures are also enveloped.
+- **`@api_endpoint` must NOT envelope `SerializationFailure` / `DeadlockDetected` / `LockNotAvailable`.** Odoo retries exactly those three, up to 5 times (`odoo/service/model.py:29-30`), and `retrying()` sits one frame ABOVE the decorator — so it only ever sees what escapes. Returning an envelope consumes the exception and turns a conflict that would have succeeded on retry into a hard 500. It cost a failed payment settle before it was found; `PG_RETRY_EXCEPTIONS` in `utils/auth_guard.py` re-raises them now. Symptom to recognise: the e2e suite failing **a different test on every run**, with `could not serialize access due to concurrent update` in the Odoo log.
+- Concurrency here is real even with one Playwright worker: a single page load fires several island fetches at once (price, stock, mini-cart), each its own Odoo request.
 
 ### Cart and session (Slice 2)
 
