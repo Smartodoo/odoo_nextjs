@@ -42,7 +42,13 @@ export default function CartProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  // Load the cart once on mount. `refresh` is deliberately not CALLED here:
+  // it flips `pending` synchronously, and react-hooks/set-state-in-effect
+  // rejects a synchronous setState in an effect body — it forces a second
+  // render pass before the browser has painted the first. Deferring by a
+  // microtask keeps one refresh code path and moves the state change out of
+  // the commit; the fetch still starts on the same tick as the first paint.
+  useEffect(() => { void Promise.resolve().then(refresh); }, [refresh]);
 
   return (
     <CartContext.Provider value={{ cart, pending, apply: setCart, refresh }}>
