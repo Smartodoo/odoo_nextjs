@@ -74,6 +74,9 @@ cd nextjs-app && npm run test:e2e
 - The installed major is **Next 16**, not 15 as older docs say. `cookies()` and route `params` are **async** — `await` them.
 - **`revalidateTag(tag, 'max')` does NOT hard-purge** — `'max'` means `expire: 31536000`, i.e. stale-while-revalidate, so the first visitor after a publish sees stale content. Use `revalidateTag(tag, { expire: 0 })`. A regression test covers this.
 - The page route is an **optional** catch-all `app/[[...slug]]` (double brackets) so `/` resolves too.
+- **`middleware.ts` is deprecated in Next 16 — it is now `proxy.ts`**, exporting `proxy()` (Node runtime by default; `export const runtime` throws there). `next build` only warns, so the old name silently keeps working.
+- **In proxy, `cache`, `next.revalidate` and `next.tags` on `fetch` are documented no-ops.** Nothing fetched in proxy is in the Data Cache, so `revalidateTag` can never purge it and a module-scope map hydrated there is frozen for the process lifetime. Put the tag-cached read in a route handler and let proxy memoise that with a short TTL — see `proxy.ts` + `app/api/redirects/route.ts`.
+- Odoo's storefront slug is `<seo_name-or-name>-<id>` (`ir.http._slug`), and `seo_name` is **empty** on most products, so the slug usually comes from the name. Never assume `seo_name` is populated.
 - Port **3100** — 3000 is used by an unrelated project on this machine.
 
 ## Python import chains
