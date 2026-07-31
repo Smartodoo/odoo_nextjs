@@ -100,3 +100,31 @@ class TestCartSerializer(TransactionCase, CartFixtures):
         quote = serialize_quote(self.env['sale.order'])
         self.assertEqual(quote['grand_total'], 0.0)
         self.assertEqual(quote['tax_groups'], [])
+
+
+@tagged('post_install', '-at_install')
+class TestCartRead(HttpCase, CartFixtures):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._seed(cls.env)
+
+    def test_anonymous_cart_is_empty_and_not_created_on_read(self):
+        # A GET must never create a sale.order. Otherwise every crawler hit
+        # leaves an abandoned cart behind and the ERP fills with junk.
+        before = self.env['sale.order'].search_count([])
+        body = self.url_open('/api/v1/cart').json()
+        self.env.invalidate_all()
+        self.assertIsNone(body['data']['cart']['id'])
+        self.assertEqual(body['data']['cart']['lines'], [])
+        self.assertEqual(self.env['sale.order'].search_count([]), before)
+
+    def test_cart_response_is_never_shared_cache(self):
+        response = self.url_open('/api/v1/cart')
+        self.assertIn('no-store', response.headers.get('Cache-Control', ''))
+        self.assertIn('Cookie', response.headers.get('Vary', ''))
+
+    def test_quote_of_an_empty_cart_is_zero(self):
+        body = self.url_open('/api/v1/quote').json()
+        self.assertEqual(body['data']['quote']['grand_total'], 0.0)
