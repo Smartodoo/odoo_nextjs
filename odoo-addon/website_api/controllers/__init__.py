@@ -5,3 +5,4 @@ from . import seo
 from . import cart
 from . import auth
 from . import checkout
+from . import psp_internal

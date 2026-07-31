@@ -14,3 +14,4 @@ from . import test_psp_event
 from . import test_checkout_common
 from . import test_checkout
 from . import test_delivery
+from . import test_settle

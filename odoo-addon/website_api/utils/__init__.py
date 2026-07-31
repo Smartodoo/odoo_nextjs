@@ -9,4 +9,5 @@ from . import throttle
 from . import merge
 from . import checkout
 from . import partner
+from . import hmac_guard
 from . import auth_guard
