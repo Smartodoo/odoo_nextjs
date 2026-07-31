@@ -113,3 +113,43 @@ class CheckoutController(http.Controller):
         write_address(order_sudo, values)
         _cancel_pending_transactions(order_sudo)
         return _summary_response(order_sudo)
+
+    @http.route('/api/v1/checkout/delivery-methods', type='http', auth='public',
+                methods=['GET'], csrf=False)
+    @api_endpoint()
+    def delivery_methods(self, **kwargs):
+        order_sudo = _require_cart()
+        if not order_sudo._website_api_checkout_summary()['steps']['address']:
+            raise ApiError(422, 'no_address', 'Provide a delivery address first')
+        methods = request.env['delivery.carrier'].sudo()._website_api_available_for(order_sudo)
+        if not methods:
+            raise ApiError(422, 'no_carrier_available',
+                           'No delivery method is available for this address')
+        return success({'methods': methods}, headers=NO_STORE)
+
+    @http.route('/api/v1/checkout/delivery', type='http', auth='public',
+                methods=['POST'], csrf=False)
+    @api_endpoint()
+    def delivery(self, **kwargs):
+        order_sudo = _require_cart()
+        carrier_id = require_int(json_body(), 'carrier_id')
+        # Validate against the same candidate set the listing shows: an
+        # unpublished or foreign-website carrier is refused even if it exists.
+        carrier = request.env['delivery.carrier'].sudo()._website_api_candidates(
+            order_sudo).filtered(lambda c: c.id == carrier_id)
+        if not carrier:
+            raise ApiError(422, 'carrier_unavailable', 'This delivery method is not available')
+
+        # RE-RATE. Any price in the request body is ignored: the only number
+        # that reaches set_delivery_line is the one Odoo just computed.
+        rate = carrier.rate_shipment(order_sudo)
+        if not rate.get('success'):
+            raise ApiError(422, 'carrier_unavailable',
+                           rate.get('error_message') or 'This delivery method is not available')
+
+        # set_delivery_line removes any existing delivery line before adding the
+        # new one (delivery/models/sale_order.py:67-72), so re-selecting a
+        # carrier replaces rather than stacks.
+        order_sudo.set_delivery_line(carrier, rate['price'])
+        _cancel_pending_transactions(order_sudo)
+        return _summary_response(order_sudo)
