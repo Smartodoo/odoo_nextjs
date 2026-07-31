@@ -4,9 +4,32 @@
 #   /api/v1/*        -> Odoo   (the REST API)
 #   all other /api/* -> Next.js (BFF routes: revalidate, webhooks, health, draft)
 # Keeping every Next-owned API route outside /api/v1/ avoids per-route carve-outs.
+#
+# Put this in the http{} context, not inside server{}:
+#   limit_req_zone $binary_remote_addr zone=website_api_auth:10m rate=10r/m;
+#
+# The application-level throttles (Odoo's _login_failures and website_api's
+# per-account counter) are BOTH process-local, so with multiple workers neither
+# is a real lockout. This zone is the only shared front line until Slice 5 moves
+# the counters to a shared store. Do not remove it as "belt and braces".
 server {
     listen 80;
     server_name example.com;
+
+    # Longest-prefix match puts this ahead of /api/v1/ for the auth routes only.
+    location /api/v1/auth/ {
+        limit_req zone=website_api_auth burst=5 nodelay;
+        limit_req_status 429;
+
+        proxy_pass http://127.0.0.1:8069;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Request-Id $request_id;
+        proxy_no_cache $http_cookie;
+        proxy_cache_bypass $http_cookie;
+    }
 
     location /api/v1/ {
         proxy_pass http://127.0.0.1:8069;
