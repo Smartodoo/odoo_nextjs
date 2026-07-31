@@ -58,11 +58,18 @@ def _reject_internal_user(uid):
     bound like every other route here, so an editor who cannot log in cannot
     edit at all. Every other employee stays blocked, hence the group test
     rather than a blanket _is_internal() bypass.
+
+    That editor group is the WHOLE exception - deliberately not
+    `or base.group_system`. Admin already passes this test transitively
+    (website.group_website_designer implies the editor group), so the extra
+    arm let in nothing that was not already allowed, while widening the
+    carve-out to any system administrator who had deliberately NOT been made
+    a website designer. A security exception should be exactly as wide as the
+    capability it exists to enable.
     """
     user = request.env['res.users'].sudo().browse(uid)
-    if user._is_internal() and not (
-            user.has_group('website_api.group_website_api_editor')
-            or user.has_group('base.group_system')):
+    if user._is_internal() and not user.has_group(
+            'website_api.group_website_api_editor'):
         request.session.logout(keep_db=True)
         raise ApiError(403, 'internal_login_forbidden',
                        'This account cannot sign in here')

@@ -1,0 +1,193 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+import {
+  authenticatedOdoo,
+  callKw,
+  createPortalUser,
+  deleteUsersByLogin,
+  getConfigParam,
+  setConfigParam,
+} from './odoo';
+import { BASE_URL } from '../playwright.config';
+
+/**
+ * The composer, driven as a user drives it.
+ *
+ * The load-bearing test here is the DENIAL: everything else is convenience,
+ * but a non-editor reaching the draft is the whole security boundary of the
+ * feature. It is first on purpose.
+ *
+ * Note these specs edit the SEEDED homepage and restore it in afterAll. The
+ * seed helper deliberately never overwrites an existing page
+ * (models/website_block.py `_seed_default_pages`), so a failed restore does
+ * NOT self-heal on the next `-u website_api` — it would leave the edit as the
+ * live homepage indefinitely.
+ */
+
+const PORTAL_LOGIN = 'e2e-composer-portal@example.com';
+const PORTAL_PASSWORD = 'composer-portal-pw-1';
+const EDITOR_LOGIN = process.env.ODOO_LOGIN ?? 'admin';
+const EDITOR_PASSWORD = process.env.ODOO_PASSWORD ?? 'admin';
+
+const ORIGINS_PARAM = 'website_api.allowed_origins';
+
+let odoo: APIRequestContext;
+let originalOrigins: string | false;
+let originalDraft: unknown;
+let originalPublished: unknown;
+let originalVersion: number;
+let pageId: number;
+
+async function signIn(page: Page, login: string, password: string) {
+  await page.goto('/login');
+  await page.getByTestId('login-input').fill(login);
+  await page.getByTestId('password-input').fill(password);
+  await page.getByTestId('login-submit').click();
+  // Wait for the SESSION, not for the click. Navigating on to /editor before
+  // Odoo has minted the cookie makes the editor load anonymously and render
+  // the denied screen — which would fail the editor tests and, worse, pass
+  // the denial test for entirely the wrong reason.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const response = await fetch('/api/v1/me', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+          });
+          const body = await response.json();
+          return Boolean(body?.data?.authenticated);
+        }),
+      { timeout: 15_000 },
+    )
+    .toBe(true);
+}
+
+test.beforeAll(async () => {
+  odoo = await authenticatedOdoo();
+  // Pin the origin allowlist to the port Playwright actually started, rather
+  // than inheriting whatever this machine has stored. Every login here posts
+  // from BASE_URL, and an allowlist pointing elsewhere rejects it with
+  // "Origin not allowed" — which looks exactly like a broken editor guard.
+  originalOrigins = await getConfigParam(odoo, ORIGINS_PARAM);
+  await setConfigParam(odoo, ORIGINS_PARAM, BASE_URL);
+
+  await deleteUsersByLogin(odoo, PORTAL_LOGIN);
+  await createPortalUser(odoo, {
+    name: 'E2E Composer Portal',
+    login: PORTAL_LOGIN,
+    email: PORTAL_LOGIN,
+    password: PORTAL_PASSWORD,
+  });
+
+  const [home] = await callKw<
+    { id: number; draft_json: unknown; published_json: unknown; published_version: number }[]
+  >(odoo, 'website_api.block_page', 'search_read', [
+    [['slug', '=', 'home']],
+    ['draft_json', 'published_json', 'published_version'],
+  ]);
+  pageId = home.id;
+  originalDraft = home.draft_json;
+  originalPublished = home.published_json;
+  originalVersion = home.published_version;
+});
+
+test.afterAll(async () => {
+  // Restore byte-for-byte, including published_version: it is a cache key, and
+  // handing back a different one than we found is a silent change to every
+  // consumer keyed on it.
+  await callKw(odoo, 'website_api.block_page', 'write', [
+    [pageId],
+    {
+      draft_json: originalDraft,
+      published_json: originalPublished,
+      published_version: originalVersion,
+    },
+  ]);
+  await deleteUsersByLogin(odoo, PORTAL_LOGIN);
+  await setConfigParam(odoo, ORIGINS_PARAM, originalOrigins === false ? null : originalOrigins);
+  await odoo.dispose();
+});
+
+test('an authenticated NON-editor cannot reach the composer', async ({ page }) => {
+  await signIn(page, PORTAL_LOGIN, PORTAL_PASSWORD);
+  await page.goto('/editor/home');
+
+  await expect(page.getByTestId('editor-denied')).toBeVisible();
+  await expect(page.getByTestId('editor-shell')).toHaveCount(0);
+
+  // The UI state is not the boundary — Odoo is. Assert the API refuses this
+  // session too, so a future redesign of the denied screen cannot quietly
+  // turn a 403 into a rendered draft.
+  const draft = await page.evaluate(async () => {
+    const response = await fetch('/api/v1/pages/home/draft', {
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    return { status: response.status, body: await response.json() };
+  });
+  expect(draft.status).toBe(403);
+  expect(draft.body?.error?.code).toBe('forbidden');
+  // 'forbidden', NOT 'csrf_failed': the CSRF guard answers 403 for a missing
+  // cookie too, so asserting only the status would pass without the
+  // authorization check ever running.
+});
+
+test('an anonymous visitor cannot reach the composer', async ({ page }) => {
+  await page.goto('/editor/home');
+  await expect(page.getByTestId('editor-denied')).toBeVisible();
+  await expect(page.getByTestId('editor-shell')).toHaveCount(0);
+});
+
+test.describe('as an editor', () => {
+  test.beforeEach(async ({ page }) => {
+    await signIn(page, EDITOR_LOGIN, EDITOR_PASSWORD);
+    await page.goto('/editor/home');
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+  });
+
+  test('loads the seeded homepage draft', async ({ page }) => {
+    // editor-slug lives on the /editor PICKER, not the shell — assert what
+    // this page actually renders.
+    await expect(page.getByTestId('editor-version')).toContainText('published');
+    // The seed is 12 blocks opening with the hero.
+    await expect(page.getByTestId('block-card')).toHaveCount(12);
+    // Case-insensitive: the card shows a humanised label ("Hero"), not the
+    // raw block type key.
+    await expect(page.getByTestId('block-type').first()).toContainText(/hero/i);
+  });
+
+  test('reordering persists across a reload', async ({ page }) => {
+    const typesBefore = await page.getByTestId('block-type').allInnerTexts();
+
+    // Move the SECOND block up, so the first two swap.
+    await page.getByTestId('block-down').first().click();
+    await expect(page.getByTestId('editor-dirty')).toBeVisible();
+
+    const expected = [typesBefore[1], typesBefore[0], ...typesBefore.slice(2)];
+    await expect(page.getByTestId('block-type')).toHaveText(expected);
+
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+    await expect(page.getByTestId('block-type')).toHaveText(expected);
+  });
+
+  test('a draft edit does NOT change the public page until publish', async ({ page }) => {
+    await page.getByTestId('block-edit').first().click();
+    await expect(page.getByTestId('block-form')).toBeVisible();
+
+    const marker = `E2E Draft Only ${Date.now()}`;
+    const title = page.getByTestId('block-form').getByLabel(/title/i).first();
+    await title.fill(marker);
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+
+    // The whole point of the draft/published split: saving publishes nothing.
+    const response = await page.request.get('/api/v1/pages/home');
+    const body = await response.json();
+    expect(JSON.stringify(body.data.blocks)).not.toContain(marker);
+  });
+});

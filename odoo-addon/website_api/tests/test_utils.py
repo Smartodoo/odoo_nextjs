@@ -1,7 +1,7 @@
 import json
 from unittest.mock import patch
 
-from psycopg2 import IntegrityError
+from psycopg2 import IntegrityError, errors
 
 from odoo.exceptions import (
     AccessDenied,
@@ -265,3 +265,56 @@ class TestPageRevalidationHooks(TransactionCase):
         pages.write({'is_published': True})
         self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
         self.assertEqual(self._pending(), {'page:a', 'page:b', 'sitemap'})
+
+
+@tagged('post_install', '-at_install')
+class TestConcurrencyRetryPassthrough(TransactionCase):
+    """Postgres conflicts must ESCAPE the guard so Odoo can retry them.
+
+    odoo/service/model.py retries LockNotAvailable, SerializationFailure and
+    DeadlockDetected up to 5 times, and retrying() is one frame above
+    @api_endpoint. Enveloping one of them consumes it: the caller gets a tidy
+    500 and the retry that was about to succeed never runs.
+
+    Found for real — two e2e specs touching the same res_partner raced, the
+    settle endpoint answered 500, and the payment failed for a reason Odoo
+    would have resolved by itself on the next attempt.
+    """
+
+    def _wrapped(self, exc):
+        """Run a body that raises `exc` through the REAL decorator.
+
+        Only the collaborators that need a live request are stubbed:
+        apply_request_context, and the two response builders (error() reads
+        the request id). The exception handling under test is untouched.
+        """
+        from ..utils import auth_guard
+
+        @auth_guard.api_endpoint(csrf=False)
+        def body():
+            raise exc
+
+        with patch.object(auth_guard, 'apply_request_context', lambda: None), \
+                patch.object(auth_guard, 'error',
+                             lambda status, code, message: (status, code)), \
+                patch.object(auth_guard, '_seed_csrf_cookie', lambda r: r):
+            return body()
+
+    def test_serialization_failure_propagates(self):
+        with self.assertRaises(errors.SerializationFailure):
+            self._wrapped(errors.SerializationFailure('concurrent update'))
+
+    def test_deadlock_propagates(self):
+        with self.assertRaises(errors.DeadlockDetected):
+            self._wrapped(errors.DeadlockDetected('deadlock'))
+
+    def test_lock_not_available_propagates(self):
+        with self.assertRaises(errors.LockNotAvailable):
+            self._wrapped(errors.LockNotAvailable('locked'))
+
+    def test_an_ordinary_error_is_still_enveloped(self):
+        # The other half. Without it, a guard that simply re-raised
+        # EVERYTHING would pass the three tests above and the envelope --
+        # this decorator's entire purpose -- would be gone.
+        self.assertEqual(self._wrapped(ValidationError('bad input')),
+                         (422, 'unprocessable'))

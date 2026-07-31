@@ -419,6 +419,28 @@ export async function createPortalUser(
 }
 
 /**
+ * A plain EMPLOYEE: base.group_user and nothing else.
+ *
+ * Specifically NOT an editor. The storefront login guard refuses internal
+ * users but carves out website_api.group_website_api_editor so the composer
+ * is reachable, and `admin` qualifies for that carve-out transitively
+ * (website.group_website_designer implies it). Asserting the refusal against
+ * admin therefore tests nothing — it is the carve-out, not the guard. This
+ * fixture is the user the guard is actually supposed to stop.
+ */
+export async function createInternalUser(
+  context: APIRequestContext,
+  values: { name: string; login: string; password: string; email?: string },
+): Promise<number> {
+  const [, groupId] = await callKw<[string, number]>(
+    context, 'ir.model.data', 'check_object_reference', ['base', 'group_user']);
+  return callKw<number>(context, USER_MODEL, 'create', [{
+    ...values,
+    group_ids: [[6, 0, [groupId]]],
+  }]);
+}
+
+/**
  * Delete a user AND the partner it delegates to.
  *
  * res.users `_inherits` res.partner, and the ORM's unlink does not follow the

@@ -4,12 +4,32 @@ import logging
 import secrets
 from urllib.parse import urlparse
 
+from psycopg2 import errors as pg_errors
+
 from odoo.http import request
 
 from .context import apply_request_context
 from .response import ApiError, error, map_exception
 
 _logger = logging.getLogger(__name__)
+
+# Postgres conflicts that Odoo RETRIES for us, up to 5 attempts
+# (odoo/service/model.py:29-30, PG_CONCURRENCY_EXCEPTIONS_TO_RETRY).
+#
+# retrying() sits directly above this decorator on the stack, so it only ever
+# sees what we let escape. Enveloping one of these would CONSUME it — we would
+# return a tidy 500 and the retry that was about to succeed would never run,
+# turning a transient conflict into a hard failure for the caller. That is
+# worst on /settle: a payment refused because two requests touched the same
+# partner row, when a second attempt would have posted it.
+#
+# These must therefore propagate. They are the one exception class this guard
+# does NOT own.
+PG_RETRY_EXCEPTIONS = (
+    pg_errors.LockNotAvailable,
+    pg_errors.SerializationFailure,
+    pg_errors.DeadlockDetected,
+)
 
 SAFE_METHODS = ('GET', 'HEAD', 'OPTIONS')
 CSRF_COOKIE = 'csrf_token'
@@ -97,6 +117,12 @@ def api_endpoint(csrf=True):
                 # empties its queue when it runs, so nothing fires twice.
                 request.env.cr.flush()
                 response = _seed_csrf_cookie(response)
+            except PG_RETRY_EXCEPTIONS:
+                # Deliberately NOT enveloped - see PG_RETRY_EXCEPTIONS above.
+                # Odoo's retrying() is one frame up and will re-run the whole
+                # request; swallowing this here is what turns a recoverable
+                # conflict into a 500.
+                raise
             except Exception as exc:  # noqa: BLE001 - deliberate boundary
                 status, code, message = map_exception(exc)
                 if status >= 500:

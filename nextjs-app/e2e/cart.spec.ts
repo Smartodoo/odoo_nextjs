@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import {
   authenticatedOdoo,
   callKw,
+  createInternalUser,
   createPortalUser,
   createProduct,
   createVariantAttribute,
@@ -398,19 +399,56 @@ test('logging in merges the guest cart into the cart already on the account',
     expect(guest.state).toBe('cancel');
   });
 
-test('an internal user cannot sign in through the storefront', async ({ page }) => {
-  await page.goto('/login');
-  await page.getByTestId('login-input').fill(INTERNAL_LOGIN);
-  await page.getByTestId('password-input').fill(INTERNAL_PASSWORD);
-  await page.getByTestId('login-submit').click();
+const EMPLOYEE_LOGIN = 'e2e-plain-employee@example.com';
+const EMPLOYEE_PASSWORD = 'plain-employee-pw-1';
 
-  await expect(page.getByTestId('login-error')).toBeVisible();
-  await expect(page).toHaveURL(/\/login$/);
+test.describe('storefront login is closed to employees', () => {
+  let employeeOdoo: APIRequestContext;
 
-  // The credentials were CORRECT — Odoo minted a session and the guard has to
-  // have burned it. If it only returned 403 the browser would still hold an
-  // employee session cookie, which is the whole vulnerability.
-  const me = await browserFetch(page, '/api/v1/me');
-  expect(me.status).toBe(200);
-  expect((me.body.data as unknown as { authenticated: boolean }).authenticated).toBe(false);
+  test.beforeAll(async () => {
+    employeeOdoo = await authenticatedOdoo();
+    await deleteUsersByLogin(employeeOdoo, EMPLOYEE_LOGIN);
+    await createInternalUser(employeeOdoo, {
+      name: 'E2E Plain Employee',
+      login: EMPLOYEE_LOGIN,
+      email: EMPLOYEE_LOGIN,
+      password: EMPLOYEE_PASSWORD,
+    });
+  });
+
+  test.afterAll(async () => {
+    await deleteUsersByLogin(employeeOdoo, EMPLOYEE_LOGIN);
+    await employeeOdoo.dispose();
+  });
+
+  test('a plain employee cannot sign in through the storefront', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByTestId('login-input').fill(EMPLOYEE_LOGIN);
+    await page.getByTestId('password-input').fill(EMPLOYEE_PASSWORD);
+    await page.getByTestId('login-submit').click();
+
+    await expect(page.getByTestId('login-error')).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+
+    // The credentials were CORRECT - Odoo minted a session and the guard has to
+    // have burned it. If it only returned 403 the browser would still hold an
+    // employee session cookie, which is the whole vulnerability.
+    const me = await browserFetch(page, '/api/v1/me');
+    expect(me.status).toBe(200);
+    expect((me.body.data as unknown as { authenticated: boolean }).authenticated).toBe(false);
+  });
+
+  // The other half of the same rule. Without this the guard could be tightened
+  // to a blanket employee ban and the suite would stay green while the composer
+  // became unreachable - an editor who cannot log in cannot edit at all.
+  test('an editor CAN sign in, because the composer needs the session', async ({ page }) => {
+    await page.goto('/login');
+    await page.getByTestId('login-input').fill(INTERNAL_LOGIN);
+    await page.getByTestId('password-input').fill(INTERNAL_PASSWORD);
+    await page.getByTestId('login-submit').click();
+
+    await expect(page).not.toHaveURL(/\/login$/);
+    const me = await browserFetch(page, '/api/v1/me');
+    expect((me.body.data as unknown as { authenticated: boolean }).authenticated).toBe(true);
+  });
 });
