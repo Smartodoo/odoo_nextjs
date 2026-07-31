@@ -3,11 +3,15 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
+  /* One accent, used sparingly: feature tiles, quote marks, the highlighted
+     plan and the ambient gradients behind the hero, stat band and CTA. */
+  --brand: #714b67;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand: var(--brand);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -16,11 +20,86 @@
   :root {
     --background: #0a0a0a;
     --foreground: #ededed;
+    --brand: #d2a7c4;
   }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+/* --------------------------------------------------------------------------
+   Typography for server-sanitized HTML. Every rule here is scoped to
+   .prose-basic, which only ever wraps content that came out of the Odoo API
+   (see components/blocks/Prose.tsx). No Tailwind typography plugin: the tag
+   set the sanitizer allows is small enough to style by hand.
+   -------------------------------------------------------------------------- */
+.prose-basic p { margin: 0.75rem 0; line-height: 1.7; }
+.prose-basic p:first-child { margin-top: 0; }
+.prose-basic p:last-child { margin-bottom: 0; }
+.prose-basic h2 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; margin: 1.5rem 0 0.5rem; }
+.prose-basic h3 { font-size: 1.25rem; font-weight: 600; margin: 1.25rem 0 0.5rem; }
+.prose-basic h4 { font-size: 1.0625rem; font-weight: 600; margin: 1rem 0 0.5rem; }
+.prose-basic ul, .prose-basic ol { padding-left: 1.5rem; margin: 0.75rem 0; }
+.prose-basic ul { list-style: disc; }
+.prose-basic ol { list-style: decimal; }
+.prose-basic li { margin: 0.25rem 0; }
+.prose-basic a { text-decoration: underline; text-underline-offset: 4px; }
+.prose-basic strong { font-weight: 600; }
+.prose-basic blockquote {
+  border-left: 3px solid currentColor;
+  opacity: 0.85;
+  padding-left: 1rem;
+  margin: 1rem 0;
+}
+.prose-basic code {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+}
+.prose-basic img { max-width: 100%; height: auto; border-radius: 0.75rem; }
+.prose-basic hr { margin: 1.5rem 0; border-color: color-mix(in oklab, var(--foreground) 15%, transparent); }
+
+/* --------------------------------------------------------------------------
+   Ambient decoration for the composed page. Pseudo-elements only, so nothing
+   here can intercept a click or shift layout; each host section sets
+   `relative isolate overflow-hidden`.
+   -------------------------------------------------------------------------- */
+.hero-surface::before {
+  content: "";
+  position: absolute;
+  inset: -35% -10% auto -10%;
+  height: 700px;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(50% 55% at 50% 30%, color-mix(in oklab, var(--brand) 20%, transparent), transparent 70%),
+    radial-gradient(40% 45% at 85% 10%, color-mix(in oklab, var(--brand) 12%, transparent), transparent 70%);
+}
+
+.stat-band::before,
+.cta-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    60% 110% at 50% 0%,
+    color-mix(in oklab, var(--brand) 45%, transparent),
+    transparent 65%
+  );
+  opacity: 0.55;
+}
+
+/* Stand-in artwork for an image_text block with no image — a deliberate
+   panel rather than an empty column (the seeded homepage ships both of its
+   splits without one). */
+.decor-panel {
+  background-color: color-mix(in oklab, var(--brand) 5%, transparent);
+  background-image:
+    radial-gradient(110% 110% at 0% 0%, color-mix(in oklab, var(--brand) 30%, transparent), transparent 62%),
+    linear-gradient(color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px);
+  background-size: auto, 34px 34px, 34px 34px;
 }

@@ -11,13 +11,15 @@ class TestPages(HttpCase):
             'name': 'About Us',
             'slug': 'about-us',
             'is_published': True,
-            'content_json': [{'type': 'hero', 'props': {'title': 'Hello'}}],
+            'published_json': {'schema_version': 1, 'blocks': [
+                {'type': 'hero', 'props': {'title': 'Hello'}}]},
         })
         self.draft = Page.create({
             'name': 'Secret Draft',
             'slug': 'secret-draft',
             'is_published': False,
-            'content_json': [{'type': 'hero', 'props': {'title': 'Unreleased'}}],
+            'published_json': {'schema_version': 1, 'blocks': [
+                {'type': 'hero', 'props': {'title': 'Unreleased'}}]},
         })
 
     def test_published_page_returns_200(self):
@@ -50,19 +52,19 @@ class TestPages(HttpCase):
         response = self.url_open('/api/v1/pages/about-us')
         self.assertIn('csrf_token', response.cookies.get_dict())
 
-    def test_unset_content_json_reads_back_falsy_not_an_empty_list(self):
+    def test_unset_published_json_reads_back_falsy_not_an_empty_list(self):
         # I-8: fields.Json stores an empty value as SQL NULL (convert_to_column
         # returns None for anything falsy) and reads it back as False, so no
         # default= can ever make this field yield []. Consumers must therefore
-        # write `page.content_json or []` — this test pins that contract down so
-        # a future "let's add a default back" change fails loudly.
+        # write `page.published_json or {}` — this test pins that contract down
+        # so a future "let's add a default back" change fails loudly.
         page = self.env['website_api.block_page'].create({
             'name': 'No Blocks', 'slug': 'no-blocks', 'is_published': True,
         })
-        self.assertIs(page.content_json, False)
+        self.assertIs(page.published_json, False)
         # And it survives a cache round-trip, i.e. it is what the DB holds.
-        page.invalidate_recordset(['content_json'])
-        self.assertIs(page.content_json, False)
+        page.invalidate_recordset(['published_json'])
+        self.assertIs(page.published_json, False)
 
     def test_page_without_blocks_still_returns_an_empty_list(self):
         self.env['website_api.block_page'].create({

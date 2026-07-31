@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "storefront",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "nextjs-app", "run", "dev"],
+      "port": 3100,
+      "autoPort": false
+    },
+    {
+      "name": "odoo",
+      "url": "http://localhost:8069",
+      "port": 8069
+    }
+  ]
+}

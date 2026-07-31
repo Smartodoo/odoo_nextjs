@@ -35,8 +35,19 @@ class TestCatalogEndpoints(HttpCase):
         })
 
     def test_listing_returns_published_products(self):
+        # Two assertions, because the default page is capped: on a database with
+        # demo data the 27 demo products fill it and a freshly created fixture
+        # never appears, so asserting the fixture on the UNSCOPED listing would
+        # make this test pass or fail on how big the catalogue happens to be.
+        # The unscoped call still has to answer something; the scoped call is
+        # what proves a published product is actually reachable.
         body = self.url_open('/api/v1/catalog/products').json()
-        names = [item['name'] for item in body['data']['items']]
+        self.assertTrue(
+            [item['name'] for item in body['data']['items']],
+            "the default listing returned no products at all")
+
+        scoped = self.url_open('/api/v1/catalog/products?q=E2E').json()
+        names = [item['name'] for item in scoped['data']['items']]
         self.assertIn('E2E Blue Chair', names)
 
     def test_listing_hides_unpublished_products(self):

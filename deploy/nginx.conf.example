@@ -91,6 +91,16 @@ server {
     location /web/image/ { proxy_pass http://127.0.0.1:8069; }
     location /payment/   { proxy_pass http://127.0.0.1:8069; }
 
+    # Odoo MODULE ASSETS, /<addon>/static/... — blog covers and in-article
+    # images are authored in the backoffice and reference this universal Odoo
+    # public-asset path. Mirrors the matching rewrite in next.config.ts so dev,
+    # `next start` and Playwright behave the same as production.
+    #
+    # The (?!_next/) exclusion is load-bearing. A regex location outranks the
+    # prefix `location /` below, so without it EVERY Next.js build asset under
+    # /_next/static/ would be proxied to Odoo and the frontend would not boot.
+    location ~ ^/(?!_next/)[a-zA-Z0-9_]+/static/ { proxy_pass http://127.0.0.1:8069; }
+
     location /api/ {
         proxy_pass http://127.0.0.1:3100;
         proxy_set_header Host $host;

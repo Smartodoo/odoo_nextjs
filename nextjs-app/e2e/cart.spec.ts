@@ -99,7 +99,15 @@ async function primeCsrf(page: Page): Promise<string> {
 async function addFromPdp(page: Page, quantity?: number) {
   await page.goto(`/shop/${slug}`);
   if (quantity !== undefined) await page.getByTestId('add-qty').fill(String(quantity));
+  // Diagnose, don't just observe: "count stayed 0" cannot distinguish a lost
+  // click from a rejected POST. Capturing the POST turns a flake into either
+  // "no request fired" (waitForResponse times out) or the actual status + body.
+  const posted = page.waitForResponse((response) =>
+    response.url().includes('/api/v1/cart/lines')
+    && response.request().method() === 'POST');
   await page.getByTestId('add-button').click();
+  const response = await posted;
+  expect(response.status(), `POST /cart/lines answered: ${await response.text()}`).toBe(200);
   await expect(page.getByTestId('mini-cart-count')).toHaveText(String(quantity ?? 1));
 }
 
@@ -342,23 +350,30 @@ test('logging in merges the guest cart into the cart already on the account',
     // cart to the partner on login (website.py:802-808), so the "no user cart"
     // case goes green with merge_guest_cart deleted. Two carts is the case
     // Odoo does NOT handle — it silently prefers one and loses the other.
+    // The guest cart is created FIRST so the account's cart can be pinned to the
+    // very website the storefront is serving. merge_guest_cart is scoped by
+    // website, and demo data ships a second one ("My Website 2"), so neither
+    // "assume there is exactly one" nor "take the lowest id" is safe — a user
+    // cart on the wrong website is simply invisible to the merge, and the test
+    // would fail claiming our merge is broken when the fixture was.
+    await addFromPdp(page, 3);
+    const guestCartId = (await readCart(page)).id;
+    const guestCart = await readRecord<{ website_id: [number, string] }>(
+      odoo, 'sale.order', guestCartId!, ['website_id']);
+
     const [userId] = await callKw<number[]>(
       odoo, 'res.users', 'search', [[['login', '=', LOGIN]]]);
     const user = await readRecord<{ partner_id: [number, string] }>(
       odoo, 'res.users', userId, ['partner_id']);
-    const websiteIds = await callKw<number[]>(odoo, 'website', 'search', [[]]);
-    expect(websiteIds, 'the merge target is scoped by website').toHaveLength(1);
 
     const userCartId = await callKw<number>(odoo, 'sale.order', 'create', [{
       partner_id: user.partner_id[0],
-      website_id: websiteIds[0],
+      website_id: guestCart.website_id[0],
     }]);
     await callKw(odoo, 'sale.order.line', 'create', [{
       order_id: userCartId, product_id: variantId, product_uom_qty: 1,
     }]);
 
-    await addFromPdp(page, 3);
-    const guestCartId = (await readCart(page)).id;
     expect(guestCartId).not.toBe(userCartId);
 
     await page.goto('/login');

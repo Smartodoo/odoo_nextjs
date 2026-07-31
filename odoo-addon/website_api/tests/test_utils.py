@@ -231,15 +231,25 @@ class TestPageRevalidationHooks(TransactionCase):
         return self.env.cr.postcommit.data.get(_DATA_KEY, set())
 
     def test_create_queues_the_page_tag(self):
-        self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
+        # Since the draft/published split, creating an UNPUBLISHED page is
+        # deliberately silent (nothing public changed); a published create fires.
+        self.env['website_api.block_page'].create(
+            {'name': 'A', 'slug': 'a', 'is_published': True})
         self.assertIn('page:a', self._pending())
+
+    def test_create_of_a_draft_page_is_silent(self):
+        self.env['website_api.block_page'].create({'name': 'D', 'slug': 'd'})
+        self.assertEqual(self._pending(), set())
 
     def test_write_queues_both_old_and_new_slug(self):
         page = self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
         self.env.cr.postcommit.data.pop(_DATA_KEY, None)
         page.write({'slug': 'a-renamed'})
-        # The old URL's cache entry must be invalidated too, or it serves forever.
-        self.assertEqual(self._pending(), {'page:a', 'page:a-renamed'})
+        # The old URL's cache entry must be invalidated too, or it serves
+        # forever. Since Slice 4: every public content change also purges the
+        # sitemap, and a slug rename mints a 301 => the redirect map is stale.
+        self.assertEqual(self._pending(),
+                         {'page:a', 'page:a-renamed', 'sitemap', 'redirects'})
 
     def test_unlink_queues_the_page_tag(self):
         page = self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
@@ -254,4 +264,4 @@ class TestPageRevalidationHooks(TransactionCase):
         before = len(self.env.cr.postcommit._funcs)
         pages.write({'is_published': True})
         self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
-        self.assertEqual(self._pending(), {'page:a', 'page:b'})
+        self.assertEqual(self._pending(), {'page:a', 'page:b', 'sitemap'})

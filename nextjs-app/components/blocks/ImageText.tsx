@@ -1,0 +1,47 @@
+import Prose from './Prose';
+import type { BlockProps } from '@/lib/blocks';
+
+/**
+ * The alternating narrative split. `image` is optional and the seeded
+ * homepage ships BOTH of its splits without one, so the no-image path is the
+ * common case, not the fallback: it renders a deliberate decorative panel
+ * rather than an empty column.
+ */
+export default function ImageText(props: BlockProps<'image_text'>) {
+  const flip = props.side === 'right';
+  return (
+    <section className="py-16 sm:py-24">
+      <div
+        className={`mx-auto flex max-w-7xl flex-col items-center gap-10 px-4 sm:px-6 lg:flex-row lg:gap-16 lg:px-8 ${
+          flip ? 'lg:flex-row-reverse' : ''
+        }`}
+      >
+        <div className="w-full lg:w-1/2">
+          {props.image ? (
+            <img
+              src={props.image.url}
+              alt={props.image.alt}
+              loading="lazy"
+              className="aspect-[4/3] w-full rounded-2xl object-cover shadow-lg ring-1 ring-neutral-900/5 dark:ring-white/10"
+            />
+          ) : (
+            <div
+              aria-hidden
+              className="decor-panel aspect-[4/3] w-full rounded-2xl border border-neutral-200/70 dark:border-neutral-800"
+            />
+          )}
+        </div>
+
+        <div className="w-full lg:w-1/2">
+          <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+            {props.title}
+          </h2>
+          <Prose
+            html={props.html}
+            className="mt-5 text-base leading-7 text-neutral-600 dark:text-neutral-400"
+          />
+        </div>
+      </div>
+    </section>
+  );
+}

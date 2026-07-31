@@ -17,6 +17,26 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/v1/:path*", destination: `${ODOO_API_BASE}/api/v1/:path*` },
+      // Product media. The catalog API serialises images as Odoo-served
+      // /web/image/... paths (utils/catalog.py:_image_url); Nginx carves that
+      // prefix out in production (deploy/nginx.conf.example:91) and this line
+      // reproduces the hop for `next dev` / `next start` / Playwright, exactly
+      // like the /api/v1 rewrite above.
+      { source: "/web/image/:path*", destination: `${ODOO_API_BASE}/web/image/:path*` },
+      // Odoo MODULE ASSETS. Blog covers and in-article images are authored in
+      // the backoffice and reference Odoo's universal public asset convention,
+      // /<addon>/static/... (e.g. /website_blog/static/src/img/cover_3.jpg).
+      // Without this the images in every demo post 404.
+      //
+      // The `(?!_next)` is load-bearing: /_next/static/* would otherwise match
+      // this pattern and proxy Next's OWN javascript and CSS to Odoo, breaking
+      // the entire app. Rewrites run after filesystem routes, so ordering alone
+      // would probably save us — but "probably" is not a good property for a
+      // rule that takes the whole site down when it is wrong.
+      {
+        source: "/:module((?!_next)[a-zA-Z0-9_]+)/static/:path*",
+        destination: `${ODOO_API_BASE}/:module/static/:path*`,
+      },
     ];
   },
 };

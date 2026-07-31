@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Deliberately OUTSIDE any noupdate block: post_init_hook only fires on
+         install (odoo/modules/loading.py:227-230), so a database that is merely
+         upgraded would never get its homepage. _seed_default_pages is
+         idempotent and NEVER overwrites an existing 'home' page, so running it
+         on every upgrade is free and cannot trample an editor's live page.
+
+         A <function> rather than a <record>: the content is a 12-block JSON
+         document that has to pass utils/blocks.py's validator, which XML eval
+         cannot express or check. -->
+    <function model="website_api.block_page" name="_seed_default_pages"/>
+</odoo>

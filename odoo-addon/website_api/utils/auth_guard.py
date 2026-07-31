@@ -100,7 +100,16 @@ def api_endpoint(csrf=True):
             except Exception as exc:  # noqa: BLE001 - deliberate boundary
                 status, code, message = map_exception(exc)
                 if status >= 500:
-                    _logger.exception("website_api: unhandled error in %s", func.__name__)
+                    # An ApiError is a DELIBERATE answer, even at 5xx (e.g. the
+                    # 503 a fail-closed guard returns when its secret is
+                    # unset). Logging it with a traceback as "unhandled" trains
+                    # readers to ignore the stack traces that do matter.
+                    if isinstance(exc, ApiError):
+                        _logger.warning("website_api: %s answered %s %s",
+                                        func.__name__, status, code)
+                    else:
+                        _logger.exception(
+                            "website_api: unhandled error in %s", func.__name__)
                 # Seed the token on errors too: a client whose very first call
                 # 404s would otherwise never receive one and could never make a
                 # state-changing request. Seeding is wrapped separately so a
@@ -127,5 +136,27 @@ def require_user(func):
     def wrapper(*args, **kwargs):
         if request.env.user._is_public():
             raise ApiError(401, 'unauthorized', 'Authentication required')
+        return func(*args, **kwargs)
+    return wrapper
+
+
+EDITOR_GROUP = 'website_api.group_website_api_editor'
+
+
+def require_editor(func):
+    """401 for anonymous, 403 for any authenticated non-editor.
+
+    The editor group is THE authorization gate for composer/media routes;
+    the Next.js editor UI merely reflects it. base.group_system passes so
+    the admin can always operate the composer.
+    """
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        user = request.env.user
+        if user._is_public():
+            raise ApiError(401, 'unauthorized', 'Authentication required')
+        if not (user.has_group(EDITOR_GROUP)
+                or user.has_group('base.group_system')):
+            raise ApiError(403, 'forbidden', 'Editor access required')
         return func(*args, **kwargs)
     return wrapper

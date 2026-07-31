@@ -52,7 +52,23 @@ test.afterAll(async () => {
 
 test('lists published products on the PLP', async ({ page }) => {
   await page.goto('/shop');
-  await expect(page.getByTestId('product-grid')).toContainText(`${PREFIX} Widget`);
+  const grid = page.getByTestId('product-grid');
+  // The PLP renders one page of `?limit=24` ordered `id asc` (catalog.py:40 —
+  // ascending is what keeps the keyset cursor monotonic), so a product created
+  // in beforeAll is always the NEWEST and therefore the LAST. On a database
+  // with demo data the 27 seeded products fill that page and the fixture is
+  // simply not on it. Asserting the fixture here would only be testing how many
+  // products this particular database happens to hold.
+  await expect(grid.locator('li').first()).toBeVisible();
+
+  // The fixture's presence in the catalogue is still worth proving, so ask the
+  // listing endpoint for the scoped page instead of the front page.
+  const listed = await page.request.get(
+    `/api/v1/catalog/products?q=${encodeURIComponent(PREFIX)}`);
+  expect(listed.status()).toBe(200);
+  const names = ((await listed.json()).data.items as { name: string }[])
+    .map((item) => item.name);
+  expect(names).toContain(`${PREFIX} Widget`);
 });
 
 test('renders a product detail page with its anonymous price', async ({ page }) => {

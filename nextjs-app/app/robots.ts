@@ -7,8 +7,10 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      // Never let crawlers into the API or personalised surfaces.
-      disallow: ['/api/', '/cart', '/checkout', '/account'],
+      // Never let crawlers into the API or personalised surfaces. /editor is
+      // editor-only behind Odoo's record rules; keeping it out of the index
+      // also keeps its URLs out of scrapers' link graphs.
+      disallow: ['/api/', '/cart', '/checkout', '/account', '/editor'],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

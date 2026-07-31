@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 
+import { useHydrated } from '@/lib/useHydrated';
+
 import { useCart } from '@/components/CartProvider';
 import { addLine } from '@/lib/cart';
 
@@ -10,6 +12,13 @@ export default function AddToCartIsland({ productId }: { productId: number }) {
   const [quantity, setQuantity] = useState(1);
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState('');
+
+  // The server-rendered button is visible before React hydrates, and a click in
+  // that window is silently lost — no handler, no POST, nothing. Shipping it
+  // disabled and enabling on mount closes the gap for real users on slow
+  // devices, and lets Playwright's actionability wait (click waits for
+  // enabled) synchronise on hydration instead of racing it.
+  const ready = useHydrated();
 
   async function submit() {
     setBusy(true);
@@ -40,7 +49,7 @@ export default function AddToCartIsland({ productId }: { productId: number }) {
       <button
         type="button"
         onClick={submit}
-        disabled={busy}
+        disabled={!ready || busy}
         className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
         data-testid="add-button"
       >

@@ -1,6 +1,9 @@
 from odoo import api, models
 
-from ..utils.revalidate import _register_revalidate
+# Module attribute, not `from ... import _register_revalidate`: tests patch
+# `revalidate._register_revalidate`, and a direct name binding here would keep
+# calling the real function behind the mock's back.
+from ..utils import revalidate
 
 # Fields that can change a rendered byte of the storefront. Deliberately a
 # whitelist: an ERP writes product.template constantly (costing, replenishment,
@@ -34,6 +37,10 @@ class ProductTemplate(models.Model):
         self.ensure_one()
         return '/shop/%s' % self.env['ir.http']._slug(self)
 
+    def _slug_redirect_extra_tags(self):
+        self.ensure_one()
+        return {f'product:{self.id}'}
+
     def _revalidate_tags(self):
         return set(COLLECTION_TAGS) | {f'product:{product.id}' for product in self}
 
@@ -42,13 +49,13 @@ class ProductTemplate(models.Model):
         products = super().create(vals_list)
         # No per-product tag: nothing can be cached for a record that did not
         # exist a moment ago.
-        _register_revalidate(self.env, COLLECTION_TAGS)
+        revalidate._register_revalidate(self.env, COLLECTION_TAGS)
         return products
 
     def write(self, vals):
         result = super().write(vals)
         if STOREFRONT_FIELDS.intersection(vals):
-            _register_revalidate(self.env, self._revalidate_tags())
+            revalidate._register_revalidate(self.env, self._revalidate_tags())
         return result
 
     def unlink(self):
@@ -56,5 +63,5 @@ class ProductTemplate(models.Model):
         # be purged too, or it keeps serving a product that no longer exists.
         tags = self._revalidate_tags()
         result = super().unlink()
-        _register_revalidate(self.env, tags)
+        revalidate._register_revalidate(self.env, tags)
         return result

@@ -95,6 +95,19 @@ class TestLogin(AuthCase):
         self.assertFalse(me['data']['authenticated'],
                          'an internal session survived a rejected login')
 
+    def test_editor_internal_user_may_log_in(self):
+        editor = self.env['res.users'].create({
+            'name': 'Login Editor', 'login': 'login-editor@example.com',
+            'email': 'login-editor@example.com', 'password': 'editor123456',
+            'group_ids': [
+                (4, self.env.ref('base.group_user').id),
+                (4, self.env.ref('website_api.group_website_api_editor').id),
+            ],
+        })
+        response = self.post('/api/v1/auth/login', {
+            'login': 'login-editor@example.com', 'password': 'editor123456'})
+        self.assertEqual(response.status_code, 200)
+
     def test_a_wrong_password_is_401_with_a_generic_message(self):
         response = self.post('/api/v1/auth/login', {
             'login': 'portal.probe@example.com', 'password': 'wrong',

@@ -1,6 +1,6 @@
 {
     'name': 'Website API',
-    'version': '19.0.1.0.0',
+    'version': '19.0.2.0.0',
     'category': 'Website',
     'summary': 'REST API for Next.js frontend',
     # website_sale / website_event / website_blog pull in sale, event, website
@@ -25,12 +25,19 @@
         # architecture keeps PSP credentials in Next.js and allows exactly one
         # settle path.
         'delivery', 'payment', 'account_payment',
+        # Slice 4: the `newsletter` block posts to /api/v1/newsletter/subscribe,
+        # which writes mailing.contact / mailing.subscription and reads the
+        # default list xmlid mass_mailing.mailing_list_data. Declaring
+        # website_mass_mailing (rather than bare mass_mailing) keeps us aligned
+        # with the module whose own subscribe helper we mirror.
+        'website_mass_mailing',
     ],
     'data': [
         'security/website_api_security.xml',
         'security/ir.model.access.csv',
         'views/block_page_views.xml',
         'data/payment_provider.xml',
+        'data/pages.xml',
     ],
     'post_init_hook': 'post_init_hook',
     'installable': True,

@@ -10,9 +10,13 @@ Deployment: same server behind Nginx. **Routing standard — `/api/v1/*` → Odo
 
 ## Current state
 
-**Slices 0–3 are COMPLETE and verified**: 195 Odoo tests + 32 Playwright e2e passing, 0 failures. Slice 3 shipped the checkout API (contact/address/delivery/transaction/order-read), the HMAC settle endpoint, the PSP driver seam, and the Next.js checkout flow. Slices 4–5 are specced but not implemented.
+**Slices 0–3 are COMPLETE and verified.** Slice 3 shipped the checkout API (contact/address/delivery/transaction/order-read), the HMAC settle endpoint, the PSP driver seam, and the Next.js checkout flow.
 
-**Deployment prerequisite added by Slice 3:** a chart of accounts must be loaded or no payment can post — run `odoo-addon/website_api/tools/load_chart_of_accounts.py` once per database (idempotent).
+**Slice 4 (content + composer) — Odoo side COMPLETE: 277 unit tests, 0 failures.** Shipped: the `block_page` `draft_json`/`published_json` split with `action_publish` and migration `19.0.2.0.0`; the 13-block typed validator; composer endpoints (draft read/write, publish, expiring HMAC preview tokens); the `ir.attachment` media library; blog and event read APIs; free-ticket registration; newsletter subscribe; a sitemap covering pages/blog/events; and a **seeded odoo.com-style homepage** (slug `home`). The Next.js side (block components, blog/event pages, Draft Mode, the composer UI, e2e) is in progress — see [`docs/superpowers/plans/2026-07-31-slice-4-content-composer.md`](docs/superpowers/plans/2026-07-31-slice-4-content-composer.md). Slice 5 is specced but not implemented.
+
+**This project now targets Odoo 19 COMMUNITY.** The server lives at `/Users/hacenemeziani/Documents/github/odoo19` and the config to use is **`odoo-ce.conf`** (not `odoo.conf`, which still points at an Enterprise addons overlay). The database `odoo_nextjs` is loaded **with demo data** — 7 published blog posts, 7 published events (5 free / 5 paid tickets), 27 published products, **two websites**, and a "Benelux" pricelist carrying a global 10% rule that reprices delivery products. Logins: backoffice `admin`/`admin`, demo portal user `portal`/`portal`.
+
+**Deployment prerequisites:** a chart of accounts must be loaded or no payment can post — run `odoo-addon/website_api/tools/load_chart_of_accounts.py` once per database (idempotent). Slice 4 adds a second: `website_api.preview_secret` (Odoo `ir.config_parameter`) must match `PREVIEW_SECRET` (Next.js env) or draft previews fail closed with 503.
 
 Work is organised as slices. Read [`docs/superpowers/specs/2026-07-31-roadmap.md`](docs/superpowers/specs/2026-07-31-roadmap.md) first — it holds the decision log and links every slice spec. Each spec ends with an authoritative **Reconciliation resolutions** section that overrides contradictory body text.
 
@@ -41,10 +45,19 @@ odoo-addon/website_api/
   utils/checkout.py     checkout summary projection (zero money arithmetic)
   utils/partner.py      guest binding anti-takeover rule + address writes
   utils/hmac_guard.py   settle signature + replay window; FAILS CLOSED on an unset secret
+  utils/blocks.py       the 13 typed blocks — strict validate_content() on write,
+                        lenient sanitize_published() on read; twin of lib/blocks.ts
   controllers/          pages.py, me.py, catalog.py, seo.py, cart.py, auth.py,
-                        checkout.py, psp_internal.py (the sole confirm authority)
-  models/website_block.py   website_api.block_page (model name differs from file name)
+                        checkout.py, psp_internal.py (the sole confirm authority),
+                        composer.py (draft/publish/preview-token), media.py,
+                        blog.py, events.py, newsletter.py
+  models/website_block.py   website_api.block_page (model name differs from file name);
+                            draft/published split + action_publish + _seed_default_pages
   models/psp_event.py       website_api.psp_event — shared webhook dedup + HMAC nonce store
+  models/redirect.py        website_api.redirect + slug_redirect.mixin (product/blog/event/page)
+  models/blog_post.py, models/event_event.py   slug redirects + revalidation hooks
+  migrations/19.0.2.0.0/post-migrate.py  content_json → draft_json/published_json
+  data/pages.xml        <function> seeding the composed homepage (idempotent, runs on -u)
   tools/load_chart_of_accounts.py   deploy prerequisite; no CoA ⇒ no payment can post
 nextjs-app/             App Router; lib/odoo.ts, lib/cart.ts, lib/checkout.ts, lib/odooSettle.ts,
                         lib/psp/ (driver seam: stripe | fake, sharing one signature verifier),
@@ -118,6 +131,24 @@ cd nextjs-app && npm run test:e2e
 - `res.users.create` does **not** copy `login` onto the delegated `res.partner.email`. A fixture user created without an explicit `email` is invisible to the guest anti-takeover guard.
 - `%` and `_` are legal in email local parts, so an `=ilike` partner lookup must wrap the value in `odoo.tools.escape_psql` or it matches other partners.
 
+### Content and composer (Slice 4)
+
+- **`@api_endpoint` RETURNS the error envelope, it does not raise — so the transaction COMMITS.** Anything written before an `ApiError` survives the "failure". The media upload had to explicitly `unlink()` a rejected file, or a disallowed SVG stayed in the library carrying `res_model='website_api.media'`, which is exactly what makes an attachment embeddable by an image block. Any handler that creates-then-rejects must clean up before returning.
+- **HttpCase shares ONE transaction and ONE ORM cache with the request under test.** A record created via `self.env` is already cached, so the route reads it *without* consulting record rules — a denial test resting on a rule then passes even with the rule bypassed. Call `self.env.invalidate_all()` before the request when the assertion depends on access control.
+- **x2many traversal FILTERS rule-excluded rows; a many2one `.name` RAISES `AccessError`.** `event.organizer_id.name` therefore 403s the whole endpoint for anonymous visitors (`base.res_partner_portal_public_rule` limits public partner reads), while `event.tag_ids` silently drops hidden tags. On public endpoints resolve m2o display names via `recordset._filtered_access('read')` — the Odoo 19 API; `_filter_access_rules` is the deprecated 18.0 alias — never `sudo()`.
+- `event.address_id.contact_address_complete` **does not exist**. The public-safe venue string is `event.event.address_inline` (`compute_sudo=True`).
+- **`csrf=True` on `@http.route` engages Odoo's own form-CSRF**, which answers a bare `400` outside the envelope. Every mutating route here uses `csrf=False` plus `@api_endpoint()`'s double-submit check (cookie `csrf_token` + header `X-CSRF-Token` + Origin allowlist).
+- `ir.attachment._check_access` reads a **falsy `res_id` as "creator only"** for write/unlink, so a *shared* media library needs `sudo().unlink()` after pinning `res_model` (authorization is `require_editor` + that pin).
+- A corrupt image raises **`OSError` _or_ `SyntaxError`** from PIL depending on where decoding gives up, and `_postprocess_contents` catches only `UserError` → 500. Pre-validate with `odoo.tools.image.ImageProcess` before `create()`. It sets `image = False` (not `None`) for SVG and WebP, so an `is not None` check rejects every legitimate WebP.
+- **`res.users.all_group_ids` is a computed TRANSITIVE closure** of implied groups, so `implied_ids` grants apply without rows in `res_groups_users_rel` — an empty membership table is not evidence a user lacks the group. `website.group_website_designer` implies `website_api.group_website_api_editor`, which is how admin reaches the composer.
+- **`blog.post`'s `post_date <= now` filter is controller-side in native Odoo, not in the record rule** — our endpoint must apply it or scheduled-but-unpublished posts leak.
+- Link validation must reject `/\host` as well as `//host`: browsers read both as protocol-relative (same scheme, **new host**), so a positive `/`-prefix whitelist alone ships an open redirect.
+- The block library is a **closed set of 13 typed blocks** with `utils/blocks.py` (Python, authoritative on write) and `nextjs-app/lib/blocks.ts` (Zod, fail-closed on render) as hand-kept twins. Unknown types are rejected on write and render as nothing. Image props must carry a `/web/image/<id>` URL whose id matches `attachment_id`, or the delete-time reference scan checks one image while the page renders another.
+- Draft writes deliberately fire **no** revalidation (`PUBLIC_FIELDS` gate in `models/website_block.py`); publishing does, together with `sitemap`.
+- **Blog covers are MODULE ASSETS, not attachments.** `cover_properties` holds `url('/website_blog/static/src/img/cover_3.jpg')`, so a `/web/image/` whitelist blanks every cover the demo data ships. `_cover_url` now accepts any site-relative URL and rejects `//` and `/\` for the same reason `_href` does. It is also **total** — a non-string `background-image` used to reach `.startswith()` and 500 the whole article.
+- **Odoo's own `blog.post.write()` `json.loads()` `cover_properties`**, so malformed JSON cannot be written through the ORM at all. Test the parser directly; an HTTP-level test of malformed input only ever proves Odoo rejected the fixture.
+- `_string`/`_html` length caps are measured on the **raw input, before sanitization**, and `html_sanitize` GROWS a string by escaping entities (`&` → `&amp;`). A near-cap value is therefore stored *above* its cap, legitimately — which is why `lib/blocks.ts` does not re-check html length on read.
+
 ## Next.js gotchas
 
 - The installed major is **Next 16**, not 15 as older docs say. `cookies()` and route `params` are **async** — `await` them.
@@ -128,6 +159,10 @@ cd nextjs-app && npm run test:e2e
 - Odoo's storefront slug is `<seo_name-or-name>-<id>` (`ir.http._slug`), and `seo_name` is **empty** on most products, so the slug usually comes from the name. Never assume `seo_name` is populated.
 - Port **3100** — 3000 is used by an unrelated project on this machine.
 - **A `<Link>` in the root layout is in the viewport of every page, so Next prefetches its target on every page view** — and those RSC prefetches never settle, so `page.goto(..., { waitUntil: 'networkidle' })` hangs until the test times out. The layout links carry `prefetch={false}`; do not add a prefetching `<Link>` to global chrome, and prefer explicit locator assertions over `networkidle` in new specs.
+- **Next's Data Cache lives in `.next/cache` and SURVIVES a rebuild.** Changing an Odoo *serializer* fires no revalidation (the records did not change), so a fresh `npm run build` happily re-prerenders pages from the cached old-shape response and the fix appears not to work. `rm -rf .next/cache` before rebuilding whenever an API's SHAPE changed rather than its data.
+- **Never write a bare `JSON.stringify` into a `<script>` body.** It does not escape `<`, so a record named `</script><img src=x onerror=…>` breaks out of the element and executes — stored XSS reachable from the Odoo backoffice. Use `lib/jsonLd.ts`'s `jsonLdScript()`, which escapes `<>&` plus U+2028/9 and still round-trips through `JSON.parse`.
+- **Python `len()` counts CODE POINTS; JS `.length` counts UTF-16 units**, so `'👍'` is 1 to Odoo's validator and 2 to Zod's `.max()`. A block that fails validation on the read side does not error, it silently vanishes from the page — so `lib/blocks.ts` counts with `[...value].length`.
+- Odoo module assets (`/<addon>/static/...`) are rewritten to Odoo in both `next.config.ts` and the Nginx example, because blog covers and in-article images reference them. The **`(?!_next)` exclusion is load-bearing**: without it `/_next/static/*` matches too and every Next.js bundle gets proxied to Odoo.
 - `next.config.ts` rewrites `/api/v1/:path*` to Odoo so the islands work without Nginx in front. The rewrite **does** forward `Origin` and pass `Set-Cookie`/`Cache-Control` back — the origin-allowlist and no-store e2e assertions depend on that and would fail loudly if it changed.
 
 ## e2e fixture gotchas

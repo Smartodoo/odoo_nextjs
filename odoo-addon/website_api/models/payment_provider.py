@@ -53,6 +53,8 @@ class PaymentProvider(models.Model):
            `account.payment.method.line` carrying the outstanding-receipts
            account. It needs step 1 to have run first.
 
+        4. Backfill that line's `payment_account_id` if it is still empty.
+
         Called from `post_init_hook` on a fresh install and from a `<function>`
         in `data/payment_provider.xml` on every module upgrade — the hook alone
         is not enough, because `odoo/modules/loading.py:227-230` only runs
@@ -65,3 +67,27 @@ class PaymentProvider(models.Model):
             return
         provider._activate_default_pms()
         provider._compute_journal_id()
+
+        # Step 4. _ensure_payment_method_line sets payment_account_id ONLY on the
+        # branch that creates the line (account_payment/models/payment_provider.py:62);
+        # every later call finds the existing line and leaves the field untouched.
+        # On a fresh install that ordering loses: this function runs while
+        # website_api is still loading, but Odoo auto-loads the chart of accounts
+        # only after the whole install finishes (account/models/ir_module.py:64-84),
+        # so no outstanding account exists yet and the line is born pointing at
+        # nothing. The damage surfaces much later, as action_post() raising "You
+        # can't create a new payment without an outstanding payments/receipts
+        # account" (account/models/account_payment.py:285-288) — i.e. checkout
+        # settles fine until the moment it has to touch the ledger.
+        #
+        # Healing it here rather than in a migration keeps the whole setup
+        # re-runnable: `-u website_api` fixes a database that installed before its
+        # chart existed. Guarded on `not payment_account_id` so a deliberate
+        # accounting choice is never overwritten.
+        line = provider.journal_id.inbound_payment_method_line_ids.filtered(
+            lambda l: l.payment_provider_id == provider)
+        if line and not line.payment_account_id:
+            account_id = provider._get_payment_method_outstanding_account_id(
+                line.payment_method_id)
+            if account_id:
+                line.payment_account_id = account_id

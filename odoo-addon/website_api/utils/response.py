@@ -102,4 +102,11 @@ def error(status, code, message, details=None, headers=None):
         'error': {'code': code, 'message': message, 'details': details or {}},
         'meta': {'request_id': request_id()},
     }
+    # An error envelope is never usefully cacheable, and 401/403 answers are
+    # session-specific — a shared cache holding one would serve another
+    # visitor's denial (or worse, mask their access). Default to no-store
+    # unless the caller already said something about caching.
+    headers = list(headers or [])
+    if not any(name.lower() == 'cache-control' for name, _ in headers):
+        headers.append(('Cache-Control', 'private, no-store'))
     return request.make_json_response(body, status=status, headers=headers)

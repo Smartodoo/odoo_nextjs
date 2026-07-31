@@ -18,15 +18,24 @@
         <field name="model">website_api.block_page</field>
         <field name="arch" type="xml">
             <form string="CMS Page">
+                <header>
+                    <button name="action_publish" type="object" string="Publish"
+                            class="btn-primary"/>
+                </header>
                 <sheet>
                     <group>
                         <field name="name"/>
                         <field name="slug"/>
                         <field name="website_id"/>
                         <field name="is_published"/>
+                        <field name="published_version" readonly="1"/>
+                        <field name="draft_updated_at" readonly="1"/>
                     </group>
-                    <group string="Blocks (JSON)">
-                        <field name="content_json" nolabel="1"/>
+                    <group string="Draft (JSON)">
+                        <field name="draft_json" widget="json" nolabel="1"/>
+                    </group>
+                    <group string="Published (JSON)">
+                        <field name="published_json" widget="json" readonly="1" nolabel="1"/>
                     </group>
                 </sheet>
             </form>

@@ -12,6 +12,13 @@
  * Odoo computes every amount; we render what it returns.
  */
 
+// The CSRF/no-store/envelope plumbing lives in lib/api.ts so the newer islands
+// (newsletter, composer) share ONE implementation. Re-exported below because
+// LoginIsland and lib/checkout.ts already import it from this module.
+import { apiCall as call, csrfToken, primeCsrf } from './api';
+
+export { csrfToken, primeCsrf };
+
 export type CartLine = {
   id: number;
   product_id: number;
@@ -54,34 +61,6 @@ export const EMPTY_CART: Cart = {
   id: null, state: null, currency: null, cart_quantity: 0, lines: [],
   amount_untaxed: 0, amount_tax: 0, amount_total: 0, warning: '',
 };
-
-export function csrfToken(): string {
-  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
-  return match ? decodeURIComponent(match[1]) : '';
-}
-
-async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, {
-    ...init,
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': csrfToken(),
-      ...(init.headers ?? {}),
-    },
-  });
-  const body = await response.json();
-  if (!response.ok) {
-    throw new Error(body?.error?.message ?? 'Request failed');
-  }
-  return body.data as T;
-}
-
-/** Ensure the double-submit cookie exists before the first mutation. */
-export async function primeCsrf(): Promise<void> {
-  if (!csrfToken()) await fetch('/api/v1/me', { cache: 'no-store', credentials: 'same-origin' });
-}
 
 export async function getCart(): Promise<Cart> {
   return (await call<{ cart: Cart }>('/api/v1/cart', { method: 'GET' })).cart;

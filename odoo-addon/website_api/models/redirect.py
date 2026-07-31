@@ -1,6 +1,9 @@
 from odoo import api, fields, models
 
-from ..utils.revalidate import _register_revalidate
+# Module attribute, not `from ... import _register_revalidate`: tests patch
+# `revalidate._register_revalidate`, and a direct name binding here would keep
+# calling the real function behind the mock's back.
+from ..utils import revalidate
 
 
 class Redirect(models.Model):
@@ -30,17 +33,17 @@ class Redirect(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)
-        _register_revalidate(self.env, {'redirects'})
+        revalidate._register_revalidate(self.env, {'redirects'})
         return records
 
     def write(self, vals):
         result = super().write(vals)
-        _register_revalidate(self.env, {'redirects'})
+        revalidate._register_revalidate(self.env, {'redirects'})
         return result
 
     def unlink(self):
         result = super().unlink()
-        _register_revalidate(self.env, {'redirects'})
+        revalidate._register_revalidate(self.env, {'redirects'})
         return result
 
 
@@ -67,6 +70,15 @@ class SlugRedirectMixin(models.AbstractModel):
     def _public_url(self):
         """Current public URL of this single record. Override per model."""
         raise NotImplementedError
+
+    def _slug_redirect_extra_tags(self):
+        """Model-specific cache tags to purge alongside the redirect map.
+
+        The mixin is generic; each inheriting model knows which rendered
+        surfaces its old URL was baked into.
+        """
+        self.ensure_one()
+        return set()
 
     def write(self, vals):
         if not any(field in vals for field in self._slug_trigger_fields()):
@@ -99,5 +111,6 @@ class SlugRedirectMixin(models.AbstractModel):
             # retarget above rewrites the old "new -> old" row into "new -> new".
             Redirect.search([('from_path', '=', new), ('to_path', '=', new)]).unlink()
 
-            _register_revalidate(self.env, {'redirects', f'product:{record.id}'})
+            revalidate._register_revalidate(
+                self.env, {'redirects'} | record._slug_redirect_extra_tags())
         return result

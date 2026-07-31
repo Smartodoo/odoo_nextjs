@@ -9,6 +9,12 @@
         <field name="privilege_id" ref="website.res_groups_privilege_website"/>
     </record>
 
+    <!-- Backoffice website designers are automatically API editors: implied
+         groups propagate, so no double administration of memberships. -->
+    <record id="website.group_website_designer" model="res.groups">
+        <field name="implied_ids" eval="[(4, ref('website_api.group_website_api_editor'))]"/>
+    </record>
+
     <!-- Table-level ACL is not row-level. This rule is what actually stops the
          public/portal user from reading unpublished draft pages. -->
     <record id="block_page_public_published_only" model="ir.rule">

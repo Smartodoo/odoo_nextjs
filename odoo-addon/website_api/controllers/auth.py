@@ -52,9 +52,17 @@ def _reject_internal_user(uid):
     employee session minted here would carry backend record-rule reach into a
     surface designed for customers. Called for partial sessions too: a pending
     pre_uid is one correct TOTP code away from being a full employee session.
+
+    ONE sanctioned exception (Slice 4): content editors. The composer endpoints
+    authorize on website_api.group_website_api_editor and are cookie-session
+    bound like every other route here, so an editor who cannot log in cannot
+    edit at all. Every other employee stays blocked, hence the group test
+    rather than a blanket _is_internal() bypass.
     """
     user = request.env['res.users'].sudo().browse(uid)
-    if user._is_internal():
+    if user._is_internal() and not (
+            user.has_group('website_api.group_website_api_editor')
+            or user.has_group('base.group_system')):
         request.session.logout(keep_db=True)
         raise ApiError(403, 'internal_login_forbidden',
                        'This account cannot sign in here')

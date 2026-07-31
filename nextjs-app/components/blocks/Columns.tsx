@@ -1,14 +1,24 @@
-export type ColumnsProps = { columns?: { heading?: string; body?: string }[] };
+import Prose from './Prose';
+import type { BlockProps } from '@/lib/blocks';
 
-export default function Columns({ columns = [] }: ColumnsProps) {
+// Tailwind needs whole class names in the source to emit them, so the column
+// count maps to a literal rather than an interpolated `sm:grid-cols-${n}`.
+const GRID_BY_COUNT = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3', 'md:grid-cols-4'];
+
+export default function Columns(props: BlockProps<'columns'>) {
+  const columns = GRID_BY_COUNT[Math.min(props.columns.length, 4)];
   return (
-    <section className="grid gap-8 py-8 md:grid-cols-2">
-      {columns.map((column, index) => (
-        <div key={index}>
-          <h2 className="text-xl font-semibold">{column.heading}</h2>
-          <p className="mt-2 text-gray-600">{column.body}</p>
-        </div>
-      ))}
+    <section className="py-12 sm:py-20">
+      <div className={`mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:px-8 ${columns}`}>
+        {props.columns.map((column, index) => (
+          <div key={index}>
+            {column.heading && (
+              <h3 className="mb-3 text-lg font-semibold tracking-tight">{column.heading}</h3>
+            )}
+            <Prose html={column.html} className="text-neutral-600 dark:text-neutral-400" />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

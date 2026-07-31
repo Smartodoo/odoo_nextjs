@@ -3,6 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
+import { useHydrated } from '@/lib/useHydrated';
+
 import { useCart } from '@/components/CartProvider';
 import { csrfToken, primeCsrf, type Cart } from '@/lib/cart';
 
@@ -17,6 +19,9 @@ export default function LoginIsland() {
   const router = useRouter();
   const { apply, refresh } = useCart();
   const [step, setStep] = useState<'credentials' | 'mfa'>('credentials');
+  // Same dead-click window as AddToCartIsland: the server-rendered submit is
+  // visible before hydration, and a click there is lost. Disabled until mount.
+  const ready = useHydrated();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -80,7 +85,7 @@ export default function LoginIsland() {
           <input name="totp_token" inputMode="numeric" autoComplete="one-time-code"
                  className="mt-1 w-full rounded border px-3 py-2" data-testid="totp-input" />
         </label>
-        <button type="submit" disabled={busy}
+        <button type="submit" disabled={!ready || busy}
                 className="rounded bg-black px-4 py-2 text-white" data-testid="totp-submit">
           Verify
         </button>
@@ -108,7 +113,7 @@ export default function LoginIsland() {
         <input name="password" type="password" autoComplete="current-password"
                className="mt-1 w-full rounded border px-3 py-2" data-testid="password-input" />
       </label>
-      <button type="submit" disabled={busy}
+      <button type="submit" disabled={!ready || busy}
               className="rounded bg-black px-4 py-2 text-white" data-testid="login-submit">
         Sign in
       </button>

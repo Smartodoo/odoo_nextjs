@@ -1,0 +1,58 @@
+import Link from 'next/link';
+import type { Metadata } from 'next';
+import { listPosts } from '@/lib/content';
+
+export const revalidate = 3600;
+export const metadata: Metadata = { title: 'Blog' };
+
+function formatDate(value: string | null) {
+  if (!value) return '';
+  return new Date(value.replace(' ', 'T') + 'Z').toLocaleDateString('en', {
+    year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC',
+  });
+}
+
+export default async function BlogIndex() {
+  const { items } = await listPosts();
+  return (
+    <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <header className="mb-10 border-b border-neutral-200 pb-6 dark:border-neutral-800">
+        <h1 className="text-3xl font-semibold tracking-tight">Blog</h1>
+      </header>
+      {items.length === 0 ? (
+        <p className="py-24 text-center text-neutral-500">No posts yet.</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3"
+            data-testid="blog-grid">
+          {items.map((post) => (
+            <li key={post.id} className="group">
+              <Link href={`/blog/${post.slug}`} className="block">
+                {/* The frame is conditional, not just the <img>: the API only
+                    publishes /web/image/ covers, so most posts have none and an
+                    always-rendered box is a column of empty grey rectangles. */}
+                {post.cover_image && (
+                  <div className="mb-4 aspect-[16/9] overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-900">
+                    {/* Plain <img>: the src is an Odoo-served /web/image/... URL
+                        that already cache-busts on write_date. */}
+                    <img src={post.cover_image} alt="" loading="lazy"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
+                  </div>
+                )}
+                <div className="flex items-center gap-3 text-xs text-neutral-500">
+                  {post.blog && <span className="font-medium">{post.blog.name}</span>}
+                  <time>{formatDate(post.post_date)}</time>
+                </div>
+                <h2 className="mt-2 text-lg font-semibold group-hover:underline group-hover:underline-offset-4">
+                  {post.name}
+                </h2>
+                {post.teaser && (
+                  <p className="mt-2 line-clamp-2 text-sm text-neutral-600 dark:text-neutral-400">{post.teaser}</p>
+                )}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </main>
+  );
+}

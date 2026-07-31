@@ -15,3 +15,10 @@ from . import test_checkout_common
 from . import test_checkout
 from . import test_delivery
 from . import test_settle
+from . import test_content_common
+from . import test_blocks
+from . import test_composer
+from . import test_media
+from . import test_blog
+from . import test_events
+from . import test_newsletter

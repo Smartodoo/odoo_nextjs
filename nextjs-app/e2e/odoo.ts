@@ -53,9 +53,25 @@ export async function deletePagesBySlug(context: APIRequestContext, slugs: strin
   if (ids.length) await callKw(context, PAGE_MODEL, 'unlink', [ids]);
 }
 
+/** The canonical page-content envelope. Slice 4 split `content_json` into
+ *  `draft_json` (composer working copy) and `published_json` (what the public
+ *  endpoint serves); the old column no longer exists, so writing it raises. */
+export type PageContent = { schema_version: 1; blocks: unknown[] };
+
+export const pageContent = (blocks: unknown[]): PageContent => ({
+  schema_version: 1,
+  blocks,
+});
+
 export async function createPage(
   context: APIRequestContext,
-  values: { name: string; slug: string; is_published: boolean; content_json: unknown },
+  values: {
+    name: string;
+    slug: string;
+    is_published: boolean;
+    published_json?: PageContent;
+    draft_json?: PageContent;
+  },
 ): Promise<number> {
   return callKw<number>(context, PAGE_MODEL, 'create', [values]);
 }

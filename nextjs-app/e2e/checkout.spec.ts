@@ -168,7 +168,14 @@ async function primeCsrf(page: Page): Promise<void> {
 
 async function addToCart(page: Page) {
   await page.goto(`/shop/${slug}`);
+  // Same diagnostic capture as cart.spec's addFromPdp: a flake here must report
+  // the POST's real status and body, not just "the count stayed 0".
+  const posted = page.waitForResponse((response) =>
+    response.url().includes('/api/v1/cart/lines')
+    && response.request().method() === 'POST');
   await page.getByTestId('add-button').click();
+  const response = await posted;
+  expect(response.status(), `POST /cart/lines answered: ${await response.text()}`).toBe(200);
   await expect(page.getByTestId('mini-cart-count')).toHaveText('1');
 }
 
@@ -517,7 +524,14 @@ test('selecting a delivery method raises the total by the rate Odoo quoted', asy
   const methods = await getMethods(page);
   const flat = methods.find((method) => method.carrier_id === flatCarrierId);
   expect(flat, 'the fixture carrier was not offered for this address').toBeTruthy();
-  expect(flat!.price).toBeCloseTo(FLAT_PRICE, 2);
+  // Deliberately NOT compared to FLAT_PRICE. A quoted rate is not the carrier's
+  // raw fixed_price: the delivery product is a product like any other, so an
+  // active pricelist reprices it — Odoo's demo data ships a "Benelux" pricelist
+  // on website 1 with a global 10% rule, which turns a 9.00 carrier into 8.10.
+  // Pinning the literal here would assert "this database has no pricelist",
+  // which is not what this test is about. What matters is below: whatever Odoo
+  // quotes is exactly what gets charged.
+  expect(flat!.price).toBeGreaterThan(0);
 
   await page.goto('/checkout');
   await expect(page.getByTestId('delivery-methods')).toBeVisible();

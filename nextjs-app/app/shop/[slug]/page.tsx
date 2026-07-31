@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { jsonLdScript } from '@/lib/jsonLd';
 import { odooFetch, OdooApiError } from '@/lib/odoo';
 import AddToCartIsland from '@/components/AddToCartIsland';
 import PriceIsland from '@/components/PriceIsland';
@@ -70,8 +71,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <main className="mx-auto max-w-3xl px-4 py-8">
+      {/* jsonLdScript, never JSON.stringify: a product NAMED "</script>..."
+          would otherwise close this element and run as HTML. */}
       <script type="application/ld+json"
-              dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+              dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />
       <h1 className="text-3xl font-bold" data-testid="product-name">{product.name}</h1>
       {product.description ? <p className="mt-4 text-gray-700">{product.description}</p> : null}
       <div className="mt-6">

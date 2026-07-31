@@ -4,6 +4,7 @@ import {
   createPage,
   deletePagesBySlug,
   getConfigParam,
+  pageContent,
   setConfigParam,
   writePage,
 } from './odoo';
@@ -38,24 +39,26 @@ test.beforeAll(async () => {
     name: 'E2E Published',
     slug: PUBLISHED_SLUG,
     is_published: true,
-    content_json: [
+    published_json: pageContent([
       { type: 'hero', props: { title: 'Published by Odoo', subtitle: 'Rendered by Next.js' } },
-      { type: 'rich_text', props: { text: 'First paragraph.\n\nSecond paragraph.' } },
-    ],
+      // rich_text carries `html`, not `text`. With `text` the block parses to
+      // empty html and renders NOTHING, so the assertion below could never pass.
+      { type: 'rich_text', props: { html: '<p>First paragraph.</p><p>Second paragraph.</p>' } },
+    ]),
   });
 
   await createPage(odoo, {
     name: 'E2E Draft',
     slug: DRAFT_SLUG,
     is_published: false,
-    content_json: [{ type: 'hero', props: { title: 'TOP SECRET DRAFT' } }],
+    draft_json: pageContent([{ type: 'hero', props: { title: 'TOP SECRET DRAFT' } }]),
   });
 
   cachePageId = await createPage(odoo, {
     name: 'E2E Cache',
     slug: CACHE_SLUG,
     is_published: true,
-    content_json: [{ type: 'hero', props: { title: 'Cache Version One' } }],
+    published_json: pageContent([{ type: 'hero', props: { title: 'Cache Version One' } }]),
   });
 });
 
@@ -78,10 +81,10 @@ test('renders a published page authored in Odoo', async ({ page }) => {
 
 test('renders unknown block types as nothing instead of crashing', async ({ page }) => {
   await writePage(odoo, publishedPageId, {
-    content_json: [
+    published_json: pageContent([
       { type: 'hero', props: { title: 'Still Fine' } },
       { type: 'not_a_real_block_type', props: { whatever: true } },
-    ],
+    ]),
   });
   await expect(async () => {
     await page.goto(`/${PUBLISHED_SLUG}`, { waitUntil: 'networkidle' });
@@ -99,7 +102,7 @@ test('propagates an Odoo edit to the rendered page via revalidation', async ({ p
   await page.goto(`/${PUBLISHED_SLUG}`);
 
   await writePage(odoo, publishedPageId, {
-    content_json: [{ type: 'hero', props: { title: 'Updated In Odoo' } }],
+    published_json: pageContent([{ type: 'hero', props: { title: 'Updated In Odoo' } }]),
   });
 
   // The post-commit hook POSTs to /api/revalidate, which calls revalidateTag.
@@ -128,7 +131,7 @@ test('purges the cached render immediately rather than serving one more stale hi
     await expect(page.getByRole('heading', { name: 'Cache Version One' })).toBeVisible();
 
     await writePage(odoo, cachePageId, {
-      content_json: [{ type: 'hero', props: { title: 'Cache Version Two' } }],
+      published_json: pageContent([{ type: 'hero', props: { title: 'Cache Version Two' } }]),
     });
 
     // No webhook fired, so the old render must still be served. If this fails the
