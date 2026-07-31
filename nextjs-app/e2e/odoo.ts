@@ -180,6 +180,56 @@ export async function readRecord<T>(
   return record;
 }
 
+export async function searchRead<T>(
+  context: APIRequestContext,
+  model: string,
+  domain: unknown[],
+  fields: string[],
+): Promise<T[]> {
+  return callKw<T[]>(
+    context, model, 'search_read', [domain, fields],
+    { context: { active_test: false } },
+  );
+}
+
+/**
+ * `check_object_reference` is the only PUBLIC xmlid resolver on ir.model.data —
+ * `_xmlid_to_res_id` and friends are underscore-prefixed and call_kw refuses
+ * them. It answers [model, id]; we only ever want the id.
+ */
+export async function resolveXmlId(
+  context: APIRequestContext,
+  module: string,
+  name: string,
+): Promise<number> {
+  const [, id] = await callKw<[string, number]>(
+    context, 'ir.model.data', 'check_object_reference', [module, name]);
+  return id;
+}
+
+/**
+ * Drop orders, cancelling whatever is past draft on the way.
+ *
+ * Two Odoo guards make the naive `unlink` fail once checkout is in play:
+ *   - `_unlink_except_draft_or_cancel` (sale/models/sale_order.py:1003) refuses
+ *     to delete a CONFIRMED order outright, and this suite confirms orders;
+ *   - `action_cancel` (:1295) refuses a LOCKED one, which is what "Lock
+ *     Confirmed Sales" produces.
+ * So: unlock, cancel, then unlink. Cancelling also cascades into
+ * `sale_stock._action_cancel` (:252-258), which cancels the delivery pickings —
+ * without that the stock.move rows keep a reference to our products and the
+ * product unlink further down the teardown is refused.
+ */
+async function unlinkOrders(context: APIRequestContext, orderIds: number[]) {
+  if (!orderIds.length) return;
+  await callKw(context, ORDER_MODEL, 'write', [orderIds, { locked: false }]);
+  const live = await callKw<number[]>(
+    context, ORDER_MODEL, 'search',
+    [[['id', 'in', orderIds], ['state', 'not in', ['draft', 'cancel']]]]);
+  if (live.length) await callKw(context, ORDER_MODEL, 'action_cancel', [live]);
+  await callKw(context, ORDER_MODEL, 'unlink', [orderIds]);
+}
+
 /**
  * Sweep the carts this suite caused.
  *
@@ -197,12 +247,149 @@ export async function deleteCartsForProducts(context: APIRequestContext, prefix:
   if (!variantIds.length) return;
   const orderIds = await callKw<number[]>(
     context, ORDER_MODEL, 'search', [[['order_line.product_id', 'in', variantIds]]]);
-  if (orderIds.length) await callKw(context, ORDER_MODEL, 'unlink', [orderIds]);
+  await unlinkOrders(context, orderIds);
 }
 
+/** Every order a given customer email owns, confirmed ones included. */
+export async function deleteOrdersByPartnerEmail(context: APIRequestContext, email: string) {
+  const orderIds = await callKw<number[]>(
+    context, ORDER_MODEL, 'search', [[['partner_id.email', '=ilike', email]]]);
+  await unlinkOrders(context, orderIds);
+}
+
+/**
+ * Drop the delivery paperwork confirmation produced.
+ *
+ * A `consu` product is still stock-managed enough for `sale_stock` to launch a
+ * stock rule, so `action_confirm` leaves a picking + stock.move pointing at the
+ * product — measured on this database, not assumed. Those references outlive
+ * the order and would block `deleteProductsByName`. Moves are only deletable in
+ * draft/cancel (stock/models/stock_move.py:2138-2141), which is why the orders
+ * must have been cancelled first.
+ */
+export async function deletePickingsForProducts(context: APIRequestContext, prefix: string) {
+  const variantIds = await callKw<number[]>(
+    context, VARIANT_MODEL, 'search', [[['name', 'like', prefix]]],
+    { context: { active_test: false } },
+  );
+  if (!variantIds.length) return;
+  const moves = await searchRead<{ id: number; picking_id: [number, string] | false }>(
+    context, 'stock.move', [['product_id', 'in', variantIds]], ['picking_id']);
+  if (!moves.length) return;
+  const pickingIds = [...new Set(moves.map((m) => m.picking_id).filter(Boolean)
+    .map((p) => (p as [number, string])[0]))];
+  if (pickingIds.length) {
+    await callKw(context, 'stock.picking', 'action_cancel', [pickingIds]);
+    await callKw(context, 'stock.picking', 'unlink', [pickingIds]);
+  }
+  const orphans = await callKw<number[]>(
+    context, 'stock.move', 'search', [[['id', 'in', moves.map((m) => m.id)]]]);
+  if (orphans.length) await callKw(context, 'stock.move', 'unlink', [orphans]);
+}
+
+const CARRIER_MODEL = 'delivery.carrier';
+
+export async function createCarrier(
+  context: APIRequestContext,
+  values: Record<string, unknown>,
+): Promise<number> {
+  return callKw<number>(context, CARRIER_MODEL, 'create', [values]);
+}
+
+/**
+ * Carriers go AFTER the orders and BEFORE the products: `delivery.carrier`
+ * holds a required `product_id` (delivery/models/delivery_carrier.py:56), and
+ * that same delivery product is what `_create_delivery_line` puts on every
+ * order line, so either deletion is refused while the other side survives.
+ */
+export async function deleteCarriers(context: APIRequestContext, prefix: string) {
+  const ids = await callKw<number[]>(
+    context, CARRIER_MODEL, 'search', [[['name', 'like', prefix]]],
+    { context: { active_test: false } },
+  );
+  if (ids.length) await callKw(context, CARRIER_MODEL, 'unlink', [ids]);
+}
+
+export interface OdooOrder {
+  id: number;
+  name: string;
+  state: string;
+  amount_total: number;
+  carrier_id: [number, string] | false;
+  partner_id: [number, string] | false;
+}
+
+/** The order as the ERP sees it — the oracle every confirmation assertion uses. */
+export async function getOrderByRef(
+  context: APIRequestContext,
+  ref: string,
+): Promise<OdooOrder | null> {
+  const [order] = await searchRead<OdooOrder>(
+    context, ORDER_MODEL, [['name', '=', ref]],
+    ['name', 'state', 'amount_total', 'carrier_id', 'partner_id']);
+  return order ?? null;
+}
+
+export interface OdooTransaction {
+  id: number;
+  reference: string;
+  state: string;
+  amount: number;
+  provider_reference: string;
+  payment_id: [number, string] | false;
+}
+
+export async function getTransactionByProviderReference(
+  context: APIRequestContext,
+  providerReference: string,
+): Promise<OdooTransaction | null> {
+  const [tx] = await searchRead<OdooTransaction>(
+    context, 'payment.transaction', [['provider_reference', '=', providerReference]],
+    ['reference', 'state', 'amount', 'provider_reference', 'payment_id']);
+  return tx ?? null;
+}
+
+/**
+ * How many `account.payment` rows a transaction produced.
+ *
+ * The double-payment guard lives at the CALL SITE, not inside `_create_payment`
+ * (account_payment/models/payment_transaction.py:106-121), so this count is the
+ * only end-to-end evidence that a redelivered webhook did not post the money
+ * to the ledger twice.
+ */
+export async function countPaymentsForTransaction(
+  context: APIRequestContext,
+  txId: number,
+): Promise<number> {
+  const ids = await callKw<number[]>(
+    context, 'account.payment', 'search', [[['payment_transaction_id', '=', txId]]],
+    { context: { active_test: false } },
+  );
+  return ids.length;
+}
+
+/** Rows in the shared replay store — proof a settle really reached Odoo. */
+export async function countPspEvents(
+  context: APIRequestContext,
+  providerReference: string,
+): Promise<number> {
+  const ids = await callKw<number[]>(
+    context, 'website_api.psp_event', 'search',
+    [[['provider_reference', '=', providerReference]]]);
+  return ids.length;
+}
+
+/**
+ * `email` is separate from `login` on purpose, and specs that exercise anything
+ * email-driven must pass it: `res.users.create` does NOT copy the login onto
+ * the delegated res.partner, so a user created without it owns a contact whose
+ * `email` is empty. Anything searching partners by address — the guest-checkout
+ * anti-takeover guard, for one — then finds nothing and behaves as if the
+ * account did not exist.
+ */
 export async function createPortalUser(
   context: APIRequestContext,
-  values: { name: string; login: string; password: string },
+  values: { name: string; login: string; password: string; email?: string },
 ): Promise<number> {
   // check_object_reference is the only PUBLIC xmlid resolver on ir.model.data;
   // _xmlid_to_res_id and friends are underscore-prefixed and call_kw refuses
@@ -236,4 +423,18 @@ export async function deleteUsersByLogin(context: APIRequestContext, login: stri
     { context: { active_test: false } },
   );
   if (surviving.length) await callKw(context, PARTNER_MODEL, 'unlink', [surviving]);
+}
+
+/**
+ * Drop loginless contacts carrying an email, leaving any real user's own
+ * contact alone (`deleteUsersByLogin` owns that one). Used to sweep the guest
+ * partners a checkout run can mint behind a fixture's back.
+ */
+export async function deletePartnersWithoutUser(context: APIRequestContext, email: string) {
+  const ids = await callKw<number[]>(
+    context, PARTNER_MODEL, 'search',
+    [[['email', '=ilike', email], ['user_ids', '=', false]]],
+    { context: { active_test: false } },
+  );
+  if (ids.length) await callKw(context, PARTNER_MODEL, 'unlink', [ids]);
 }
