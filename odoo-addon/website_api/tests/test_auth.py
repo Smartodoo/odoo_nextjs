@@ -155,3 +155,107 @@ class TestLogin(AuthCase):
     def test_logout_requires_a_session(self):
         response = self.post('/api/v1/auth/logout', {})
         self.assertEqual(response.status_code, 401)
+
+
+@tagged('post_install', '-at_install')
+class TestCartMergeOnLogin(AuthCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.website = cls.env['website'].search([], limit=1)
+        cls.product_a, cls.product_b, cls.product_c = [
+            cls.env['product.product'].create({
+                'name': f'Merge Probe {suffix}', 'list_price': 10.0,
+                'sale_ok': True, 'is_published': True, 'type': 'consu',
+            })
+            for suffix in ('A', 'B', 'C')
+        ]
+
+    def _add(self, product, quantity):
+        return self.post('/api/v1/cart/lines',
+                         {'product_id': product.id, 'quantity': quantity})
+
+    def _login(self):
+        return self.post('/api/v1/auth/login', {
+            'login': 'portal.probe@example.com', 'password': 'portal-probe-pw-1',
+        }).json()
+
+    def _user_cart_with(self, lines):
+        cart = self.env['sale.order'].create({
+            'partner_id': self.portal_user.partner_id.id,
+            'website_id': self.website.id,
+        })
+        for product, qty in lines:
+            self.env['sale.order.line'].create({
+                'order_id': cart.id, 'product_id': product.id, 'product_uom_qty': qty,
+            })
+        return cart
+
+    def test_guest_lines_merge_into_the_users_existing_cart(self):
+        user_cart = self._user_cart_with(((self.product_a, 3), (self.product_c, 1)))
+
+        # Anonymous cart in this session: A(2), B(1).
+        self._add(self.product_a, 2)
+        guest_cart_id = self._add(self.product_b, 1).json()['data']['cart']['id']
+        self.assertNotEqual(guest_cart_id, user_cart.id,
+                            'the fixture never produced a distinct guest cart')
+
+        body = self._login()
+
+        merged = {line['product_id']: line['qty'] for line in body['data']['cart']['lines']}
+        self.assertEqual(merged.get(self.product_a.id), 5, 'quantities were not summed')
+        self.assertEqual(merged.get(self.product_b.id), 1, 'a guest-only line was lost')
+        self.assertEqual(merged.get(self.product_c.id), 1, 'a user-only line was lost')
+        self.assertEqual(body['data']['cart']['id'], user_cart.id,
+                         "the merge target must be the user's own cart")
+
+        guest_cart = self.env['sale.order'].browse(guest_cart_id)
+        guest_cart.invalidate_recordset(['state'])
+        self.assertEqual(guest_cart.state, 'cancel',
+                         'the guest cart must be cancelled, never deleted')
+
+    def test_a_guest_cart_with_no_user_cart_is_simply_adopted(self):
+        self._add(self.product_a, 2)
+        body = self._login()
+
+        cart = body['data']['cart']
+        self.assertEqual(len(cart['lines']), 1)
+        self.assertEqual(cart['lines'][0]['qty'], 2)
+        self.assertEqual(
+            self.env['sale.order'].browse(cart['id']).partner_id,
+            self.portal_user.partner_id,
+            'an adopted guest cart must be reassigned to the partner')
+
+    def test_logging_in_with_no_guest_cart_keeps_the_user_cart(self):
+        user_cart = self._user_cart_with(((self.product_c, 4),))
+        body = self._login()
+        self.assertEqual(body['data']['cart']['id'], user_cart.id)
+        self.assertEqual(body['data']['cart']['lines'][0]['qty'], 4)
+
+    def test_the_merged_cart_is_the_one_the_next_request_sees(self):
+        # The merge is worthless if it only fixes the login response: the
+        # session key must point at the surviving cart, or the very next
+        # /api/v1/cart falls back to the cancelled guest order or re-resurrects
+        # an abandoned one.
+        user_cart = self._user_cart_with(((self.product_c, 1),))
+        self._add(self.product_a, 2)
+        self._login()
+
+        cart = self.url_open('/api/v1/cart').json()['data']['cart']
+        self.assertEqual(cart['id'], user_cart.id)
+        self.assertEqual(
+            {line['product_id']: line['qty'] for line in cart['lines']},
+            {self.product_c.id: 1, self.product_a.id: 2})
+
+    def test_merging_re_evaluates_prices_under_the_users_pricelist(self):
+        # Prices belong to Odoo even across a merge: the guest may have been on
+        # a geo/anonymous pricelist that the account does not get.
+        self._add(self.product_a, 1)
+        body = self._login()
+
+        cart = self.env['sale.order'].browse(body['data']['cart']['id'])
+        self.assertEqual(cart.pricelist_id,
+                         self.portal_user.partner_id.property_product_pricelist)
+        self.assertEqual(body['data']['cart']['lines'][0]['price_unit'],
+                         cart.order_line[0].price_unit)
