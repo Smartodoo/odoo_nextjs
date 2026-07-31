@@ -247,10 +247,16 @@ function providerReferenceOf(intent: Intent): string {
   return reference;
 }
 
-/** Stand in for "the customer completed payment at the PSP". */
+/**
+ * Stand in for "the customer completed payment at the PSP".
+ *
+ * Omit `amountMinor`/`currency` for the normal case: the fake PSP then captures
+ * what the intent AUTHORIZED, which is the only thing a real one can do. Pass
+ * them to play a client lying about the capture.
+ */
 async function fakeConfirm(
   page: Page,
-  args: { providerReference: string; amountMinor: number; currency: string },
+  args: { providerReference: string; amountMinor?: number; currency?: string },
 ) {
   return page.request.post('/api/psp/fake-confirm', { data: args });
 }
@@ -456,8 +462,6 @@ test('a guest completes checkout and the order only confirms once the webhook la
     await page.unroute('**/api/psp/fake-confirm');
     const confirmed = await fakeConfirm(page, {
       providerReference: providerReferenceOf(intent),
-      amountMinor: summary.amount_total_minor,
-      currency: summary.currency,
     });
     expect(confirmed.status()).toBe(200);
 
@@ -565,22 +569,25 @@ test('a spoofed redirect_status cannot render a success page for an unpaid order
 // ---------------------------------------------------------------------------
 
 test('a forged webhook is rejected and leaves the order unconfirmed', async ({ page }) => {
-  const summary = await seedCartAndAddress(page);
-  await chooseCarrier(page, flatCarrierId);
+  await seedCartAndAddress(page);
+  const priced = await chooseCarrier(page, flatCarrierId);
   const intent = await createIntent(page);
   expect(intent.status).toBe(200);
   const providerReference = providerReferenceOf(intent.body);
 
   // Everything about this request is valid EXCEPT the digest: a well-formed
   // `t=,v1=` header inside the tolerance window, and a body that would settle
-  // this exact intent. The signature comparison is the only thing standing
-  // between it and a confirmed order.
+  // this exact intent — the amount is the one Odoo quoted AFTER the carrier was
+  // chosen, so it passes _validate_amount. The signature comparison is then the
+  // only thing standing between this request and a confirmed order. (Sending
+  // the pre-carrier total instead still turns the spec red under mutation, but
+  // via the amount check, which is a different control than the name claims.)
   const body = JSON.stringify({
     id: `evt_e2e_forged_${Date.now()}`,
     type: 'payment_intent.succeeded',
     providerReference,
-    capturedAmountMinor: summary.amount_total_minor,
-    capturedCurrency: summary.currency,
+    capturedAmountMinor: priced.amount_total_minor,
+    capturedCurrency: priced.currency,
   });
   const forged = await page.request.post('/api/psp/webhook', {
     headers: {
@@ -593,7 +600,7 @@ test('a forged webhook is rejected and leaves the order unconfirmed', async ({ p
   expect((await forged.json()).error).toBe('bad_signature');
 
   // The status code alone would only prove the response said so.
-  expect((await getOrderByRef(odoo, summary.order_ref))?.state).toBe('draft');
+  expect((await getOrderByRef(odoo, priced.order_ref))?.state).toBe('draft');
   const tx = await getTransactionByProviderReference(odoo, providerReference);
   expect(tx?.state).toBe('draft');
   expect(await countPspEvents(odoo, providerReference)).toBe(0);
@@ -605,7 +612,7 @@ test('a forged webhook is rejected and leaves the order unconfirmed', async ({ p
 
 test('a client-supplied amount reaches neither the transaction nor the ledger',
   async ({ page }) => {
-    const summary = await seedCartAndAddress(page);
+    await seedCartAndAddress(page);
     const priced = await chooseCarrier(page, flatCarrierId);
     expect(priced.amount_total).toBeGreaterThan(UNIT_PRICE);
 
@@ -622,16 +629,41 @@ test('a client-supplied amount reaches neither the transaction nor the ledger',
     expect(tx!.amount).toBeCloseTo(priced.amount_total, 2);
     expect(tx!.amount).not.toBeCloseTo(0.01, 2);
 
-    // And the second barrier: a capture that does not match the transaction is
-    // refused at settle, so a browser that lies on the way OUT fares no better.
-    const tampered = await fakeConfirm(page, {
-      providerReference, amountMinor: 1, currency: priced.currency,
+    // Settle with NO override, so the fake PSP captures exactly what the intent
+    // was authorized for. This is what gives the tamper above teeth: had the
+    // request body reached `createIntent`, the intent would carry one cent,
+    // this capture would be one cent, and Odoo would refuse to confirm.
+    expect((await fakeConfirm(page, { providerReference })).status()).toBe(200);
+
+    const settled = await getTransactionByProviderReference(odoo, providerReference);
+    expect(settled?.state).toBe('done');
+    expect(settled?.amount).toBeCloseTo(priced.amount_total, 2);
+    expect((await getOrderByRef(odoo, priced.order_ref))?.state).toBe('sale');
+    expect(await countPaymentsForTransaction(odoo, tx!.id)).toBe(1);
+
+    // ---- and the barrier on the way OUT, on a SECOND order ----
+    //
+    // A fresh cart is required, not tidiness: `_process` re-reads
+    // `tx.state == 'error'` AFTER _validate_amount and returns early
+    // (payment/models/payment_transaction.py:736-738), so a transaction a
+    // tampering client has poisoned can never be settled again — reusing the
+    // one above would make this assertion untestable in either direction.
+    await seedCartAndAddress(page);
+    const second = await chooseCarrier(page, flatCarrierId);
+    const secondIntent = await createIntent(page);
+    expect(secondIntent.status).toBe(200);
+    const secondReference = providerReferenceOf(secondIntent.body);
+
+    // `amountMinor` here explicitly overrides what the intent authorized —
+    // exactly what a browser lying about the capture would send.
+    const lying = await fakeConfirm(page, {
+      providerReference: secondReference, amountMinor: 1, currency: second.currency,
     });
-    expect(tampered.status()).toBe(502);
-    expect((await getOrderByRef(odoo, summary.order_ref))?.state).toBe('draft');
-    expect((await getTransactionByProviderReference(odoo, providerReference))?.state)
-      .toBe('error');
-    expect(await countPaymentsForTransaction(odoo, tx!.id)).toBe(0);
+    expect(lying.status()).toBe(502);
+    expect((await getOrderByRef(odoo, second.order_ref))?.state).toBe('draft');
+    const poisoned = await getTransactionByProviderReference(odoo, secondReference);
+    expect(poisoned?.state).toBe('error');
+    expect(await countPaymentsForTransaction(odoo, poisoned!.id)).toBe(0);
   });
 
 // ---------------------------------------------------------------------------
@@ -646,11 +678,7 @@ test('the same payment delivered twice posts exactly one account.payment',
     expect(intent.status).toBe(200);
     const providerReference = providerReferenceOf(intent.body);
 
-    const args = {
-      providerReference,
-      amountMinor: priced.amount_total_minor,
-      currency: priced.currency,
-    };
+    const args = { providerReference };
     expect((await fakeConfirm(page, args)).status()).toBe(200);
     expect((await fakeConfirm(page, args)).status()).toBe(200);
 
