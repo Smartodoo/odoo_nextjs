@@ -50,8 +50,13 @@ class CatalogController(http.Controller):
     def product_detail(self, product_id, **kwargs):
         template = _published_product(product_id)
         template.read(list(DETAIL_FIELDS), load=None)
-        # Odoo owns pricing. only_template keeps this cheap and variant-agnostic.
-        combination_info = template._get_combination_info(only_template=True)
+        # Odoo owns pricing. NOT only_template here, unlike the list and offer
+        # routes: only_template short-circuits before Odoo resolves a variant, so
+        # it returns product_id=False (product_template.py:457). The PDP's add-to-
+        # cart button needs the default combination's product.product id, because
+        # _cart_add takes a VARIANT id, never a template id. Slice 1a's plan
+        # flagged this as the gap Slice 2 would have to close.
+        combination_info = template._get_combination_info()
         return success(serialize_product_detail(template, combination_info))
 
     @http.route('/api/v1/catalog/products/<int:product_id>/offer', type='http', auth='public',
