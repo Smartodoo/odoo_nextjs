@@ -1,3 +1,4 @@
+from . import common
 from . import test_utils
 from . import test_pages
 from . import test_me
@@ -10,3 +11,4 @@ from . import test_cart
 from . import test_auth
 from . import test_provider
 from . import test_psp_event
+from . import test_checkout_common
