@@ -19,11 +19,18 @@ from odoo import http
 from odoo.http import request
 
 from ..utils.auth_guard import api_endpoint
-from ..utils.body import json_body
-from ..utils.partner import resolve_guest_partner, validate_email
+from ..utils.body import json_body, require_int
+from ..utils.partner import (
+    ADDRESS_FIELDS,
+    resolve_guest_partner,
+    validate_email,
+    write_address,
+)
 from ..utils.response import ApiError, success
 
 NO_STORE = [('Cache-Control', 'private, no-store'), ('Vary', 'Cookie')]
+
+REQUIRED_ADDRESS_FIELDS = ('name', 'street', 'city', 'zip', 'country_id')
 
 
 def _require_cart():
@@ -36,6 +43,22 @@ def _require_cart():
 def _summary_response(order_sudo, status=200):
     return success({'summary': order_sudo._website_api_checkout_summary()},
                    status=status, headers=NO_STORE)
+
+
+def _cancel_pending_transactions(order_sudo):
+    """Cancel intents created for a total that no longer exists.
+
+    Called whenever the address or the carrier changes. This is defence in
+    depth, not the primary control: settle re-reads amount_total and refuses a
+    mismatch anyway. But cancelling early turns a silent "customer pays the old
+    price" race into an explicit, retryable failure at the payment step.
+
+    'cancel' is the real state key in Odoo 19 - not 'canceled'
+    (payment/models/payment_transaction.py:65-69).
+    """
+    stale = order_sudo.transaction_ids.filtered(lambda t: t.state in ('draft', 'pending'))
+    if stale:
+        stale._set_canceled("The order changed after this payment was started.")
 
 
 class CheckoutController(http.Controller):
@@ -65,4 +88,28 @@ class CheckoutController(http.Controller):
             'partner_shipping_id': partner.id,
             'partner_invoice_id': partner.id,
         })
+        return _summary_response(order_sudo)
+
+    @http.route('/api/v1/checkout/address', type='http', auth='public',
+                methods=['PUT'], csrf=False)
+    @api_endpoint()
+    def address(self, **kwargs):
+        order_sudo = _require_cart()
+        summary = order_sudo._website_api_checkout_summary()
+        if not summary['steps']['contact']:
+            raise ApiError(422, 'no_contact', 'Provide contact details before an address')
+
+        body = json_body()
+        missing = [f for f in REQUIRED_ADDRESS_FIELDS if not body.get(f)]
+        if missing:
+            raise ApiError(422, 'invalid_address',
+                           'Missing required address fields: %s' % ', '.join(missing))
+
+        values = {f: (body.get(f) or '') for f in ADDRESS_FIELDS}
+        values['country_id'] = require_int(body, 'country_id')
+        if body.get('state_id'):
+            values['state_id'] = require_int(body, 'state_id')
+
+        write_address(order_sudo, values)
+        _cancel_pending_transactions(order_sudo)
         return _summary_response(order_sudo)

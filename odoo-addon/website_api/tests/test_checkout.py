@@ -67,21 +67,6 @@ class TestCheckoutSummary(CheckoutCommon):
 
 class TestCheckoutContact(CheckoutCommon):
 
-    def _user_cleanup(self, user):
-        # Ordering is load-bearing (CLAUDE.md e2e teardown, same FKs here):
-        # carts first (sale_order.partner_id RESTRICTs the partner), then the
-        # user, then the partner - res.partner._unlink_except_user refuses to
-        # drop a contact while its user still exists (base/res_partner.py:930).
-        partner = user.partner_id
-
-        def cleanup():
-            self.env['sale.order'].sudo().search(
-                [('partner_id', '=', partner.id), ('state', '=', 'draft')]).unlink()
-            user.unlink()
-            partner.unlink()
-
-        self.addCleanup(cleanup)
-
     def test_guest_contact_creates_a_partner_and_binds_the_order(self):
         cart = self.seed_cart()
         response = self.api_write('/api/v1/checkout/contact',
@@ -168,3 +153,119 @@ class TestCheckoutContact(CheckoutCommon):
         self.assertEqual(response.status_code, 200, response.text)
         order = self.env['sale.order'].browse(cart['id']).sudo()
         self.assertEqual(order.partner_id, user.partner_id)
+
+
+class TestCheckoutAddress(CheckoutCommon):
+
+    def _with_contact(self):
+        cart = self.seed_cart()
+        self.api_write('/api/v1/checkout/contact', {'email': 'ada@example.com'})
+        return cart
+
+    def test_address_is_written_and_completes_the_step(self):
+        cart = self._with_contact()
+        response = self.api_write(
+            '/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+        self.assertEqual(response.status_code, 200, response.text)
+        summary = self.json_of(response)['data']['summary']
+        self.assertTrue(summary['steps']['address'])
+        self.assertEqual(summary['address']['city'], 'Arlington')
+
+        order = self.env['sale.order'].browse(cart['id']).sudo()
+        self.assertEqual(order.partner_shipping_id.zip, '22202')
+
+    def test_address_requires_contact_first(self):
+        self.seed_cart()
+        response = self.api_write(
+            '/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.json_of(response)['error']['code'], 'no_contact')
+
+    def test_address_rejects_a_missing_required_field(self):
+        self._with_contact()
+        payload = dict(self.address_payload)
+        del payload['city']
+        response = self.api_write('/api/v1/checkout/address', payload, method='PUT')
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.json_of(response)['error']['code'], 'invalid_address')
+
+    def _stale_intent(self, order, provider_reference):
+        return self.env['payment.transaction'].sudo().create({
+            'provider_id': self.provider.id,
+            'payment_method_id': self.payment_method.id,
+            'amount': order.amount_total,
+            'currency_id': order.currency_id.id,
+            'partner_id': order.partner_id.id,
+            'provider_reference': provider_reference,
+            'sale_order_ids': [(6, 0, order.ids)],
+        })
+
+    def test_address_change_cancels_a_draft_transaction(self):
+        # STALE INTENT GUARD. The address changes taxes, which changes
+        # amount_total. An intent created for the old total must not be able to
+        # confirm the order at the new one. Draft is the only state this guard
+        # can ever meet through request.cart: the moment a tx is pending or
+        # beyond, Odoo evicts the cart from the session (see the next test).
+        cart = self._with_contact()
+        self.api_write('/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+        order = self.env['sale.order'].browse(cart['id']).sudo()
+        tx = self._stale_intent(order, 'pi_stale')
+        self.assertEqual(tx.state, 'draft')
+        # url_open never flushes this env, and the route reads the DATABASE:
+        # without this flush the route might not see the tx at all, and a dirty
+        # test-side write could later flush OVER the 'cancel' the route wrote.
+        self.env.flush_all()
+
+        changed = dict(self.address_payload, city='Boston', zip='02108')
+        response = self.api_write('/api/v1/checkout/address', changed, method='PUT')
+        self.assertEqual(response.status_code, 200, response.text)
+        # The route wrote through the request cursor; drop the cached copy.
+        tx.invalidate_recordset()
+        self.assertEqual(tx.state, 'cancel',
+                         "the stale intent survived an address change")
+
+    def test_a_cart_with_a_pending_transaction_is_frozen(self):
+        # Once a tx reaches 'pending', Odoo itself refuses to resolve the cart:
+        # _get_and_cache_current_cart calls sale_reset() when
+        # get_portal_last_transaction() is pending/authorized/done
+        # (website_sale/models/website.py:789-796; _get_last skips drafts,
+        # payment/models/payment_transaction.py:1254-1260). So a pending intent
+        # can never race an address change - the order is unreachable, which is
+        # the freeze this suite must pin down rather than fight.
+        cart = self._with_contact()
+        self.api_write('/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+        order = self.env['sale.order'].browse(cart['id']).sudo()
+        tx = self._stale_intent(order, 'pi_frozen')
+        tx._set_pending()
+        self.assertEqual(tx.state, 'pending')
+        self.env.flush_all()
+
+        changed = dict(self.address_payload, city='Boston', zip='02108')
+        response = self.api_write('/api/v1/checkout/address', changed, method='PUT')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.json_of(response)['error']['code'], 'no_cart')
+
+        tx.invalidate_recordset()
+        order.invalidate_recordset()
+        self.assertEqual(tx.state, 'pending', "the frozen intent must not be touched")
+        self.assertNotEqual(order.partner_shipping_id.city, 'Boston',
+                            "the frozen order's address must not have changed")
+
+    def test_logged_in_shoppers_own_contact_is_not_overwritten(self):
+        user = self.env['res.users'].create({
+            'name': 'Portal shopper 2', 'login': 'shopper2@example.com',
+            'email': 'shopper2@example.com', 'password': 'shopper-password-2',
+            'street': 'Home street', 'city': 'Home city',
+            'group_ids': [(6, 0, [self.env.ref('base.group_portal').id])],
+        })
+        self._user_cleanup(user)
+        self.authenticate('shopper2@example.com', 'shopper-password-2')
+        cart = self.seed_cart()
+        self.api_write('/api/v1/checkout/contact', {})
+        self.api_write('/api/v1/checkout/address', dict(self.address_payload), method='PUT')
+
+        order = self.env['sale.order'].browse(cart['id']).sudo()
+        self.assertEqual(user.partner_id.city, 'Home city',
+                         "the account's own address was rewritten by an order-level change")
+        self.assertEqual(order.partner_shipping_id.city, 'Arlington')
+        self.assertEqual(order.partner_shipping_id.parent_id, user.partner_id)

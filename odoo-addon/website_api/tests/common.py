@@ -151,6 +151,21 @@ class CheckoutCommon(HttpCase):
     def json_of(self, response):
         return response.json()
 
+    def _user_cleanup(self, user):
+        # Ordering is load-bearing (CLAUDE.md e2e teardown, same FKs here):
+        # carts first (sale_order.partner_id RESTRICTs the partner), then the
+        # user, then the partner - res.partner._unlink_except_user refuses to
+        # drop a contact while its user still exists (base/res_partner.py:930).
+        partner = user.partner_id
+
+        def cleanup():
+            self.env['sale.order'].sudo().search(
+                [('partner_id', '=', partner.id), ('state', '=', 'draft')]).unlink()
+            user.unlink()
+            partner.unlink()
+
+        self.addCleanup(cleanup)
+
     def seed_cart(self, qty=1):
         """Add the widget to the session cart and return the parsed cart."""
         response = self.api_write(
