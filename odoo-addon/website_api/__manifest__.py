@@ -14,12 +14,25 @@
     'depends': [
         'website_sale', 'website_sale_stock', 'website_event', 'website_blog',
         'auth_totp',
+        # Slice 3. All three are already pulled in transitively (sale ->
+        # account_payment -> account/payment; website_sale -> delivery), but we
+        # declare them because we _inherit their models and seed their data:
+        # an implicit dependency would let a future manifest edit silently
+        # break the load order.
+        # NOT payment_stripe: it stores the Stripe secret key on the provider
+        # record and ships its own /payment/stripe/webhook controller, i.e. a
+        # second uncontrolled path that can confirm an order. The locked
+        # architecture keeps PSP credentials in Next.js and allows exactly one
+        # settle path.
+        'delivery', 'payment', 'account_payment',
     ],
     'data': [
         'security/website_api_security.xml',
         'security/ir.model.access.csv',
         'views/block_page_views.xml',
+        'data/payment_provider.xml',
     ],
+    'post_init_hook': 'post_init_hook',
     'installable': True,
     'license': 'LGPL-3',
 }

@@ -8,3 +8,4 @@ from . import test_redirect
 from . import test_body
 from . import test_cart
 from . import test_auth
+from . import test_provider

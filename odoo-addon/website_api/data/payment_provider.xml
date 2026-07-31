@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- noupdate: an operator who switches this to 'enabled' in production
+         must not have that reverted by the next module upgrade. -->
+    <data noupdate="1">
+        <record id="payment_provider_stripe_api" model="payment.provider">
+            <field name="name">Stripe (website_api)</field>
+            <field name="code">stripe_api</field>
+            <!-- 'test' (not 'enabled') so a fresh deploy cannot take live money
+                 by accident. _compute_journal_id auto-resolves the bank journal
+                 for both 'test' and 'enabled'
+                 (account_payment/models/payment_provider.py:87-105), so the
+                 accounting chain is complete either way. -->
+            <field name="state">test</field>
+            <field name="allow_tokenization" eval="False"/>
+            <field name="is_published" eval="False"/>
+            <field name="payment_method_ids"
+                   eval="[(6, 0, [ref('payment.payment_method_card')])]"/>
+        </record>
+    </data>
+
+    <!-- Deliberately OUTSIDE the noupdate block. post_init_hook only runs when
+         odoo/modules/loading.py:227-230 sees update_operation == 'install', so
+         on an already-installed database `-u website_api` would never create
+         the account.payment.method / payment.method.line plumbing. The call is
+         idempotent, so running it on every upgrade is free. -->
+    <function model="payment.provider" name="_website_api_setup_stripe_api"/>
+</odoo>
