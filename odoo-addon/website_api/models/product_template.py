@@ -1,4 +1,21 @@
-from odoo import models
+from odoo import api, models
+
+from ..utils.revalidate import _register_revalidate
+
+# Fields that can change a rendered byte of the storefront. Deliberately a
+# whitelist: an ERP writes product.template constantly (costing, replenishment,
+# accounting) and revalidating on those would POST to the frontend - a
+# synchronous, post-commit POST - for changes no visitor can see.
+STOREFRONT_FIELDS = frozenset({
+    'name', 'seo_name', 'default_code', 'list_price', 'description_sale',
+    'is_published', 'website_published', 'active', 'image_1920',
+    'website_meta_title', 'website_meta_description', 'website_meta_og_img',
+    'public_categ_ids',
+})
+
+# The listing and the sitemap enumerate every published product, so any product
+# change can move them; a detail page only depends on its own record.
+COLLECTION_TAGS = frozenset({'product-list', 'sitemap'})
 
 
 class ProductTemplate(models.Model):
@@ -16,3 +33,28 @@ class ProductTemplate(models.Model):
         """
         self.ensure_one()
         return '/shop/%s' % self.env['ir.http']._slug(self)
+
+    def _revalidate_tags(self):
+        return set(COLLECTION_TAGS) | {f'product:{product.id}' for product in self}
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        products = super().create(vals_list)
+        # No per-product tag: nothing can be cached for a record that did not
+        # exist a moment ago.
+        _register_revalidate(self.env, COLLECTION_TAGS)
+        return products
+
+    def write(self, vals):
+        result = super().write(vals)
+        if STOREFRONT_FIELDS.intersection(vals):
+            _register_revalidate(self.env, self._revalidate_tags())
+        return result
+
+    def unlink(self):
+        # Capture before the rows are gone: the deleted product's own page must
+        # be purged too, or it keeps serving a product that no longer exists.
+        tags = self._revalidate_tags()
+        result = super().unlink()
+        _register_revalidate(self.env, tags)
+        return result

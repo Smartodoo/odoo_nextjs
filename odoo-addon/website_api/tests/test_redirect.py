@@ -1,5 +1,7 @@
 from odoo.tests import HttpCase, TransactionCase, tagged
 
+from ..utils.revalidate import _DATA_KEY
+
 
 @tagged('post_install', '-at_install')
 class TestSlugRedirect(TransactionCase):
@@ -125,3 +127,51 @@ class TestRedirectEndpoint(HttpCase):
         paths = {item['path'] for item in body['data']['items']}
         self.assertIn(f'/shop/sitemap-probe-{listed.id}', paths)
         self.assertNotIn(f'/shop/sitemap-hidden-probe-{hidden.id}', paths)
+
+
+@tagged('post_install', '-at_install')
+class TestProductRevalidationHooks(TransactionCase):
+    """A product change in the ERP has to reach the ISR-cached storefront.
+
+    /shop and /sitemap.xml are cached for an hour. Without these tags a newly
+    published product is invisible for up to an hour and an unpublished one
+    keeps being advertised - the frontend has no other way to learn about it.
+    """
+
+    def setUp(self):
+        super().setUp()
+        icp = self.env['ir.config_parameter'].sudo()
+        icp.set_param('website_api.revalidate_url', 'http://127.0.0.1:3100/api/revalidate')
+        icp.set_param('website_api.revalidate_secret', 'test-secret')
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+
+    def _pending(self):
+        return self.env.cr.postcommit.data.get(_DATA_KEY, set())
+
+    def test_creating_a_product_queues_the_listing_and_sitemap_tags(self):
+        self.env['product.template'].create({'name': 'Reval Probe', 'is_published': True})
+        self.assertLessEqual({'product-list', 'sitemap'}, self._pending())
+
+    def test_publishing_a_product_queues_its_own_tag_too(self):
+        product = self.env['product.template'].create({'name': 'Reval Publish Probe'})
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        product.write({'is_published': True})
+        self.assertLessEqual(
+            {'product-list', 'sitemap', f'product:{product.id}'}, self._pending())
+
+    def test_an_irrelevant_write_does_not_queue_anything(self):
+        # Storefront-invisible fields are written constantly by the ERP (stock
+        # moves, accounting). Revalidating on those would POST to the frontend
+        # on writes that cannot change a single rendered byte.
+        product = self.env['product.template'].create({'name': 'Reval Quiet Probe'})
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        product.write({'description_purchase': 'internal note for buyers'})
+        self.assertFalse(self._pending())
+
+    def test_bulk_write_emits_one_union_not_n_requests(self):
+        Template = self.env['product.template']
+        products = Template.create([{'name': 'Reval Bulk A'}, {'name': 'Reval Bulk B'}])
+        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        before = len(self.env.cr.postcommit._funcs)
+        products.write({'is_published': True})
+        self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
