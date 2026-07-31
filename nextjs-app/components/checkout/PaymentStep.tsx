@@ -125,12 +125,10 @@ export default function PaymentStep({
         cache: 'no-store',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          providerReference,
-          // Odoo's own numbers, relayed VERBATIM — never computed here.
-          amountMinor: fresh.amount_total_minor,
-          currency: fresh.currency,
-        }),
+        // No amount. A real PSP captures what the INTENT authorized, and the
+        // browser has no say in it; passing one here would hand a client-side
+        // number a route to the ledger even though Odoo would later refuse it.
+        body: JSON.stringify({ providerReference }),
       });
       if (!confirm.ok) throw new Error('The payment could not be confirmed');
       router.push(`/checkout/confirmation?ref=${encodeURIComponent(intent.orderRef)}`);
