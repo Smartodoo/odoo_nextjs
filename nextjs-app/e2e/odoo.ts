@@ -135,3 +135,105 @@ export async function deleteRedirectsMatching(context: APIRequestContext, fragme
   );
   if (ids.length) await callKw(context, REDIRECT_MODEL, 'unlink', [ids]);
 }
+
+const VARIANT_MODEL = 'product.product';
+const ATTRIBUTE_MODEL = 'product.attribute';
+const ORDER_MODEL = 'sale.order';
+const USER_MODEL = 'res.users';
+const PARTNER_MODEL = 'res.partner';
+
+/**
+ * Create an attribute with `create_variant='always'`, so a template carrying it
+ * explodes into several product.product rows.
+ *
+ * The cart takes a VARIANT id, never a template id. In this dev DB every
+ * single-variant product happens to get a variant id equal to its template id,
+ * so a route that confuses the two passes here and breaks on the first real
+ * multi-variant catalog. A fixture whose ids cannot coincide is the only way to
+ * make that bug visible from a test.
+ */
+export async function createVariantAttribute(
+  context: APIRequestContext,
+  name: string,
+  values: string[],
+): Promise<number> {
+  return callKw<number>(context, ATTRIBUTE_MODEL, 'create', [{
+    name,
+    create_variant: 'always',
+    value_ids: values.map((value) => [0, 0, { name: value }]),
+  }]);
+}
+
+export async function deleteAttributesByName(context: APIRequestContext, name: string) {
+  const ids = await callKw<number[]>(
+    context, ATTRIBUTE_MODEL, 'search', [[['name', '=', name]]]);
+  if (ids.length) await callKw(context, ATTRIBUTE_MODEL, 'unlink', [ids]);
+}
+
+export async function readRecord<T>(
+  context: APIRequestContext,
+  model: string,
+  id: number,
+  fields: string[],
+): Promise<T> {
+  const [record] = await callKw<T[]>(context, model, 'read', [[id], fields]);
+  return record;
+}
+
+/**
+ * Sweep the carts this suite caused.
+ *
+ * Must run BEFORE the products and the portal user are unlinked: sale.order.line
+ * points at product.product and sale.order.partner_id is required, so both
+ * deletions are refused by the database while a draft cart still references
+ * them. Leaving the orders behind would therefore not just litter — it would
+ * silently defeat the rest of the teardown.
+ */
+export async function deleteCartsForProducts(context: APIRequestContext, prefix: string) {
+  const variantIds = await callKw<number[]>(
+    context, VARIANT_MODEL, 'search', [[['name', 'like', prefix]]],
+    { context: { active_test: false } },
+  );
+  if (!variantIds.length) return;
+  const orderIds = await callKw<number[]>(
+    context, ORDER_MODEL, 'search', [[['order_line.product_id', 'in', variantIds]]]);
+  if (orderIds.length) await callKw(context, ORDER_MODEL, 'unlink', [orderIds]);
+}
+
+export async function createPortalUser(
+  context: APIRequestContext,
+  values: { name: string; login: string; password: string },
+): Promise<number> {
+  // check_object_reference is the only PUBLIC xmlid resolver on ir.model.data;
+  // _xmlid_to_res_id and friends are underscore-prefixed and call_kw refuses
+  // them. It answers [model, id].
+  const [, groupId] = await callKw<[string, number]>(
+    context, 'ir.model.data', 'check_object_reference', ['base', 'group_portal']);
+  return callKw<number>(context, USER_MODEL, 'create', [{
+    ...values,
+    group_ids: [[6, 0, [groupId]]],
+  }]);
+}
+
+/**
+ * Delete a user AND the partner it delegates to.
+ *
+ * res.users `_inherits` res.partner, and the ORM's unlink does not follow the
+ * delegation — dropping only the user would leave a growing pile of orphan
+ * contacts in the customer list, one per suite run.
+ */
+export async function deleteUsersByLogin(context: APIRequestContext, login: string) {
+  const users = await callKw<{ id: number; partner_id: [number, string] }[]>(
+    context, USER_MODEL, 'search_read',
+    [[['login', '=', login]], ['partner_id']],
+    { context: { active_test: false } },
+  );
+  if (!users.length) return;
+  await callKw(context, USER_MODEL, 'unlink', [users.map((user) => user.id)]);
+  const partnerIds = users.map((user) => user.partner_id[0]);
+  const surviving = await callKw<number[]>(
+    context, PARTNER_MODEL, 'search', [[['id', 'in', partnerIds]]],
+    { context: { active_test: false } },
+  );
+  if (surviving.length) await callKw(context, PARTNER_MODEL, 'unlink', [surviving]);
+}
