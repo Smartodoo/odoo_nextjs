@@ -92,8 +92,15 @@ export default function LoginIsland() {
   return (
     <form onSubmit={submitCredentials} className="space-y-3" data-testid="login-form">
       <label className="block">
-        Email
-        <input name="login" type="email" autoComplete="username"
+        Email or username
+        {/*
+          NOT type="email". res.users.login is a free-form string — "admin" is a
+          valid Odoo login — and type="email" makes constraint validation fail
+          the form, so onSubmit never fires and the user gets a browser tooltip
+          instead of Odoo's answer. That silently locks every non-email account
+          out of the storefront.
+        */}
+        <input name="login" type="text" autoComplete="username"
                className="mt-1 w-full rounded border px-3 py-2" data-testid="login-input" />
       </label>
       <label className="block">
