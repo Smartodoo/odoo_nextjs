@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
 import { useCart } from '@/components/CartProvider';
@@ -75,6 +76,21 @@ export default function CartContents() {
           <dt>Total</dt><dd data-testid="cart-total">{cart.amount_total}</dd>
         </div>
       </dl>
+
+      {/*
+        prefetch={false}: /checkout is force-dynamic, so a prefetch is a wasted
+        per-view RSC request that never produces a cacheable payload — and the
+        older specs that still wait on networkidle must not gain a pending
+        request on this page.
+      */}
+      <Link
+        href="/checkout"
+        prefetch={false}
+        className="mt-6 inline-block rounded bg-black px-4 py-2 text-white"
+        data-testid="checkout-cta"
+      >
+        Proceed to checkout
+      </Link>
     </div>
   );
 }
