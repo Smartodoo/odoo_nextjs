@@ -1,6 +1,11 @@
+import base64
 import json
+import os
+import time
 
 from odoo.tests import HttpCase, tagged
+
+from odoo.addons.auth_totp.models.totp import TOTP_SECRET_SIZE, hotp
 
 from ..utils import throttle
 
@@ -259,3 +264,124 @@ class TestCartMergeOnLogin(AuthCase):
                          self.portal_user.partner_id.property_product_pricelist)
         self.assertEqual(body['data']['cart']['lines'][0]['price_unit'],
                          cart.order_line[0].price_unit)
+
+
+@tagged('post_install', '-at_install')
+class TestMfa(AuthCase):
+    """The TOTP protocol, exercised against auth_totp's real check.
+
+    Nothing here is mocked. The code is derived from the user's own secret with
+    Odoo's own hotp(), so a green run means auth_totp accepted a value it
+    computed independently - patching _check_credentials would only prove that
+    the controller calls a stub.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.totp_user = cls.env['res.users'].create({
+            'name': 'Totp Probe',
+            'login': 'totp.probe@example.com',
+            'password': 'totp-probe-pw-1',
+            'group_ids': [(6, 0, [cls.env.ref('base.group_portal').id])],
+        })
+        # totp_secret is groups=NO_ACCESS with a raw-SQL inverse
+        # (auth_totp/models/res_users.py:222), so sudo().write is the only way
+        # in. TOTP_SECRET_SIZE is in bits; b32 wants bytes.
+        cls.totp_user.sudo().totp_secret = base64.b32encode(
+            os.urandom(TOTP_SECRET_SIZE // 8)).decode()
+
+    def setUp(self):
+        super().setUp()
+        # Guard against a vacuous suite: if the fixture silently failed to take,
+        # every assertion below would still pass for the wrong reason - a user
+        # with no second factor is finalized by the password alone.
+        self.assertTrue(self.totp_user.sudo().totp_enabled,
+                        'the fixture did not enable TOTP; these tests would be vacuous')
+        self.assertEqual(self.totp_user.sudo()._mfa_type(), 'totp')
+        self.assertTrue(self.totp_user.sudo()._mfa_url(),
+                        'Odoo would finalize this session without a second factor')
+
+    def _current_code(self):
+        """The code auth_totp is expecting right now, from the user's own secret.
+
+        Odoo 19's TOTP class exposes only match(); the code itself comes from
+        the module-level hotp() over the same counter match() scans
+        (auth_totp/models/totp.py:44).
+        """
+        secret = self.totp_user.sudo().totp_secret
+        return str(hotp(base64.b32decode(secret), int(time.time() / 30))).zfill(6)
+
+    def _password_login(self):
+        return self.post('/api/v1/auth/login', {
+            'login': 'totp.probe@example.com', 'password': 'totp-probe-pw-1',
+        })
+
+    def test_a_password_alone_does_not_finalize_a_totp_session(self):
+        body = self._password_login().json()
+        self.assertTrue(body['data']['mfa_required'])
+        self.assertNotIn('user', body['data'],
+                         'a partial session must not expose the user')
+
+        # The critical assertion: the session is NOT usable yet.
+        me = self.url_open('/api/v1/me').json()
+        self.assertFalse(me['data']['authenticated'],
+                         'a TOTP user got a usable session from a password alone')
+
+    def test_a_valid_code_finalizes_the_session(self):
+        self._password_login()
+        body = self.post('/api/v1/auth/mfa', {'totp_token': self._current_code()}).json()
+        self.assertFalse(body['data']['mfa_required'])
+        self.assertEqual(body['data']['user']['id'], self.totp_user.id)
+
+        me = self.url_open('/api/v1/me').json()
+        self.assertTrue(me['data']['authenticated'])
+
+    def test_a_wrong_code_is_401_and_leaves_the_session_partial(self):
+        self._password_login()
+        wrong = '000000' if self._current_code() != '000000' else '111111'
+        response = self.post('/api/v1/auth/mfa', {'totp_token': wrong})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()['error']['code'], 'invalid_totp')
+
+        me = self.url_open('/api/v1/me').json()
+        self.assertFalse(me['data']['authenticated'])
+
+    def test_a_malformed_code_is_422(self):
+        self._password_login()
+        response = self.post('/api/v1/auth/mfa', {'totp_token': 'not-a-code'})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error']['code'], 'invalid_totp_format')
+
+    def test_mfa_without_a_pending_login_is_409(self):
+        response = self.post('/api/v1/auth/mfa', {'totp_token': '123456'})
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error']['code'], 'no_pending_mfa')
+
+    def test_a_valid_code_for_a_session_that_never_logged_in_is_refused(self):
+        # Knowing the code is not enough: without pre_uid there is nothing to
+        # finalize, and the endpoint must not go looking for a user itself.
+        response = self.post('/api/v1/auth/mfa', {'totp_token': self._current_code()})
+        self.assertEqual(response.status_code, 409)
+
+        me = self.url_open('/api/v1/me').json()
+        self.assertFalse(me['data']['authenticated'])
+
+    def test_the_guest_cart_still_merges_across_the_second_factor(self):
+        # The cart id is read from the session on the LOGIN request but consumed
+        # on the MFA one; a merge that only works for password-only accounts
+        # would silently drop every TOTP shopper's basket.
+        product = self.env['product.product'].create({
+            'name': 'Mfa Merge Probe', 'list_price': 10.0,
+            'sale_ok': True, 'is_published': True, 'type': 'consu',
+        })
+        self.post('/api/v1/cart/lines', {'product_id': product.id, 'quantity': 3})
+
+        self._password_login()
+        body = self.post('/api/v1/auth/mfa', {'totp_token': self._current_code()}).json()
+
+        cart = body['data']['cart']
+        self.assertEqual(cart['lines'][0]['qty'], 3)
+        self.assertEqual(
+            self.env['sale.order'].browse(cart['id']).partner_id,
+            self.totp_user.partner_id)
