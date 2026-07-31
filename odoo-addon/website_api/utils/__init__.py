@@ -8,4 +8,5 @@ from . import cart
 from . import throttle
 from . import merge
 from . import checkout
+from . import partner
 from . import auth_guard

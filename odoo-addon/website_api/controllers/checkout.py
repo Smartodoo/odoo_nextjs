@@ -19,6 +19,8 @@ from odoo import http
 from odoo.http import request
 
 from ..utils.auth_guard import api_endpoint
+from ..utils.body import json_body
+from ..utils.partner import resolve_guest_partner, validate_email
 from ..utils.response import ApiError, success
 
 NO_STORE = [('Cache-Control', 'private, no-store'), ('Vary', 'Cookie')]
@@ -43,3 +45,24 @@ class CheckoutController(http.Controller):
     @api_endpoint()
     def summary(self, **kwargs):
         return _summary_response(_require_cart())
+
+    @http.route('/api/v1/checkout/contact', type='http', auth='public',
+                methods=['POST'], csrf=False)
+    @api_endpoint()
+    def contact(self, **kwargs):
+        order_sudo = _require_cart()
+        body = json_body()
+
+        if not request.env.user._is_public():
+            # The session decides who this is. The body is ignored on purpose.
+            partner = request.env.user.partner_id
+        else:
+            partner = resolve_guest_partner(
+                validate_email(body.get('email')), name=body.get('name'))
+
+        order_sudo.write({
+            'partner_id': partner.id,
+            'partner_shipping_id': partner.id,
+            'partner_invoice_id': partner.id,
+        })
+        return _summary_response(order_sudo)
