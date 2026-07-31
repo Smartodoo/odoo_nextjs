@@ -3,3 +3,4 @@ from . import me
 from . import catalog
 from . import seo
 from . import cart
+from . import auth
