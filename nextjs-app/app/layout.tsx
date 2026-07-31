@@ -38,11 +38,19 @@ export default function RootLayout({
       */}
       <body className="min-h-full flex flex-col">
         <CartProvider>
+          {/*
+            prefetch={false} on the global chrome. A <Link> in the layout is in
+            the viewport of EVERY page, so Next prefetches its target on every
+            single page view — and the RSC prefetch for /shop is one the browser
+            keeps open, which stops the page from ever reaching `networkidle`
+            and hangs the e2e specs that wait on it. Nav chrome is not a hot
+            path; prefetching it buys nothing and costs a request per page view.
+          */}
           <header className="flex items-center justify-between border-b px-4 py-3">
-            <Link href="/shop" className="font-semibold">Shop</Link>
+            <Link href="/shop" prefetch={false} className="font-semibold">Shop</Link>
             <nav className="flex items-center gap-4">
               <MiniCart />
-              <Link href="/login" className="text-sm" data-testid="nav-login">Sign in</Link>
+              <Link href="/login" prefetch={false} className="text-sm" data-testid="nav-login">Sign in</Link>
             </nav>
           </header>
           {children}
