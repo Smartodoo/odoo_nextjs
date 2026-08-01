@@ -50,7 +50,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: odoo/odoo
-          ref: '19.0'   # TODO first shakedown: replace with a pinned commit SHA
+          # Pinned to the SHA the dev machine develops and tests against
+          # (2026-07-31). Bump deliberately, with a full local suite run.
+          ref: '3dd41395e2e4205fa477eb474d4a4dba0a976154'
           path: odoo
       - uses: actions/setup-python@v5
         with:
@@ -121,7 +123,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: odoo/odoo
-          ref: '19.0'   # TODO first shakedown: pin to the same SHA as above
+          ref: '3dd41395e2e4205fa477eb474d4a4dba0a976154'  # same pin as the odoo job
           path: odoo
       - uses: actions/setup-python@v5
         with:

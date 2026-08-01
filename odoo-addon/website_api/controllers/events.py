@@ -130,6 +130,18 @@ class EventsController(http.Controller):
         shell = _event_shell(event)
         shell['description'] = html_sanitize(
             event.description or '', **SANITIZE) or ''
+        if event.is_multi_slots:
+            # OPEN slots only — Odoo's own filter (website_event's
+            # _filter_open_slots): future start and some availability. A past
+            # or sold-out slot is simply not offered, mirroring how an
+            # unpublished event is absent rather than marked. The schedule is
+            # ISR-safe; the LIVE seat counts live on /availability.
+            shell['slots'] = [{
+                'id': slot.id,
+                'display_name': slot.display_name,
+                'start_datetime': fields.Datetime.to_string(slot.start_datetime),
+                'end_datetime': fields.Datetime.to_string(slot.end_datetime),
+            } for slot in event.event_slot_ids._filter_open_slots()]
         shell['tickets'] = [{
             'id': ticket.id,
             'name': ticket.name,
@@ -163,6 +175,12 @@ class EventsController(http.Controller):
                 'seats_available': ticket.seats_available,
                 'is_sold_out': ticket.is_sold_out,
             } for ticket in event.event_ticket_ids],
+            'slots': [{
+                'id': slot.id,
+                'seats_available': slot.seats_available,
+                'is_sold_out': slot.is_sold_out,
+            } for slot in (event.event_slot_ids if event.is_multi_slots
+                           else event.event_slot_ids.browse())],
         }, headers=NO_STORE)
 
     # csrf=False disables ODOO's form-CSRF (which answers a bare 400 outside
@@ -192,7 +210,12 @@ class EventsController(http.Controller):
             slot = request.env['event.slot'].search(
                 [('id', '=', slot_id), ('event_id', '=', event.id)],
                 limit=1)
-            if not slot:
+            # _filter_open_slots, not bare existence: a past slot is a REAL
+            # row on the event, and the old any-slot check would register
+            # someone onto a session that already happened. Same error code
+            # for missing, unknown and expired - all three mean "pick from
+            # what the page now offers".
+            if not slot or not slot._filter_open_slots():
                 raise ApiError(422, 'slot_required',
                                'This event requires choosing a slot')
         partner = request.env.user.partner_id

@@ -30,9 +30,17 @@ export type EventTicket = {
   id: number; name: string; description: string; price: number | null;
   start_sale_datetime: string | null; end_sale_datetime: string | null;
 };
+export type EventSlot = {
+  id: number;
+  /** Odoo's own formatted "date, start - end" label — display it verbatim. */
+  display_name: string;
+  start_datetime: string; end_datetime: string;
+};
 export type EventDetail = EventListItem & {
   description: string;
   tickets: EventTicket[];
+  /** Present only when is_multi_slots; already filtered to OPEN slots. */
+  slots?: EventSlot[];
 };
 
 export const contentRevalidate = 3600;

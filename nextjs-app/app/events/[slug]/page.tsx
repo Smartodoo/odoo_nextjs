@@ -52,7 +52,7 @@ export default async function EventPage({ params }: Props) {
       <section className="mt-12">
         <h2 className="text-xl font-semibold">Tickets</h2>
         <RegisterIsland eventId={event.id} slug={slug} tickets={event.tickets}
-          isMultiSlots={event.is_multi_slots} />
+          isMultiSlots={event.is_multi_slots} slots={event.slots ?? []} />
       </section>
     </main>
   );

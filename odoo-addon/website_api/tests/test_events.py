@@ -211,3 +211,123 @@ class TestEventEndpoints(ContentCase):
         self.login('content-portal@example.com', 'portal123456')
         response = self._register(self.free_ticket)
         self.assertEqual(response.status_code, 422)
+
+
+@tagged('post_install', '-at_install')
+class TestMultiSlotEvents(ContentCase):
+    """The slot surface. The register endpoint accepted slot_id since Slice 4;
+    what was missing was any way for the frontend to LEARN the slots, so the
+    island showed a fallback note. These pin the whole loop: detail exposes
+    open slots, availability exposes their live seats, register requires and
+    honours the choice, and a past slot is refused even though it is a real
+    row on the event."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        now = fields.Datetime.now()
+        # An ONGOING series: started two days ago, runs two more. That is the
+        # only shape that can carry a genuinely past slot, because Odoo's
+        # _check_time_range constrains every slot inside the event range - a
+        # future event cannot hold one (measured: the obvious future-event
+        # fixture fails setUpClass on exactly that ValidationError).
+        cls.slot_event = cls.env['event.event'].create({
+            'name': 'E2E Workshop',
+            'date_begin': (now - timedelta(days=2)).replace(
+                hour=0, minute=0, second=0),
+            'date_end': (now + timedelta(days=2)).replace(
+                hour=23, minute=59, second=59),
+            'website_published': True,
+            'is_multi_slots': True,
+            'seats_limited': True,
+            'seats_max': 3,
+        })
+        cls.slot_ticket = cls.env['event.event.ticket'].create({
+            'name': 'E2E Workshop Free', 'event_id': cls.slot_event.id, 'price': 0})
+        Slot = cls.env['event.slot']
+        cls.slot_morning = Slot.create({
+            'event_id': cls.slot_event.id,
+            'date': (now + timedelta(days=1)).date(),
+            'start_hour': 9.0, 'end_hour': 12.0,
+        })
+        cls.slot_afternoon = Slot.create({
+            'event_id': cls.slot_event.id,
+            'date': (now + timedelta(days=1)).date(),
+            'start_hour': 14.0, 'end_hour': 17.0,
+        })
+        cls.slot_past = Slot.create({
+            'event_id': cls.slot_event.id,
+            'date': (now - timedelta(days=1)).date(),
+            'start_hour': 9.0, 'end_hour': 12.0,
+        })
+        cls.plain_event = cls.env['event.event'].create({
+            'name': 'E2E Single Slot',
+            'date_begin': now + timedelta(days=10),
+            'date_end': now + timedelta(days=11),
+            'website_published': True,
+        })
+
+    def _slug(self, event):
+        return self.env['ir.http']._slug(event)
+
+    def test_detail_exposes_open_slots_only(self):
+        data = self.url_open(
+            f'/api/v1/events/{self._slug(self.slot_event)}').json()['data']
+        self.assertTrue(data['is_multi_slots'])
+        ids = {slot['id'] for slot in data['slots']}
+        self.assertEqual(ids, {self.slot_morning.id, self.slot_afternoon.id},
+                         'a past slot must not be offered for registration')
+        slot = next(s for s in data['slots'] if s['id'] == self.slot_morning.id)
+        # display_name is Odoo's own formatted "date, start - end" label; the
+        # datetimes are the UTC pair the frontend can localise with date_tz.
+        self.assertTrue(slot['display_name'])
+        self.assertTrue(slot['start_datetime'])
+        self.assertTrue(slot['end_datetime'])
+
+    def test_single_slot_event_detail_has_no_slots_key(self):
+        # The island branches on is_multi_slots; a single-slot event carrying
+        # an empty slots list would invite rendering an empty picker.
+        data = self.url_open(
+            f'/api/v1/events/{self._slug(self.plain_event)}').json()['data']
+        self.assertNotIn('slots', data)
+
+    def test_availability_carries_live_slot_seats(self):
+        data = self.url_open(
+            f'/api/v1/events/{self._slug(self.slot_event)}/availability'
+        ).json()['data']
+        slots = {slot['id']: slot for slot in data['slots']}
+        self.assertIn(self.slot_morning.id, slots)
+        self.assertIn('seats_available', slots[self.slot_morning.id])
+        self.assertIn('is_sold_out', slots[self.slot_morning.id])
+
+    def test_register_without_a_slot_is_refused(self):
+        self.login('content-portal@example.com', 'portal123456')
+        response = self.api_json(
+            f'/api/v1/events/{self.slot_event.id}/register',
+            {'ticket_id': self.slot_ticket.id})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error']['code'], 'slot_required')
+
+    def test_register_with_a_slot_pins_it(self):
+        self.login('content-portal@example.com', 'portal123456')
+        response = self.api_json(
+            f'/api/v1/events/{self.slot_event.id}/register',
+            {'ticket_id': self.slot_ticket.id,
+             'slot_id': self.slot_morning.id})
+        self.assertEqual(response.status_code, 200, response.text)
+        registration = self.env['event.registration'].browse(
+            response.json()['data']['registration_id'])
+        self.assertEqual(registration.event_slot_id, self.slot_morning)
+
+    def test_register_on_a_past_slot_is_refused(self):
+        # The row EXISTS on the event, so the old "any slot of this event"
+        # check accepted it - which would register someone onto a slot that
+        # already happened. Same 422 code as a missing slot: an expired choice
+        # and no choice both mean "pick from what the page now offers".
+        self.login('content-portal@example.com', 'portal123456')
+        response = self.api_json(
+            f'/api/v1/events/{self.slot_event.id}/register',
+            {'ticket_id': self.slot_ticket.id,
+             'slot_id': self.slot_past.id})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error']['code'], 'slot_required')

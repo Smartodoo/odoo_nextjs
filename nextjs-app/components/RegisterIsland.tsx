@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { ApiCallError, apiCall, primeCsrf } from '@/lib/api';
-import type { EventTicket } from '@/lib/content';
+import type { EventSlot, EventTicket } from '@/lib/content';
 import { useHydrated } from '@/lib/useHydrated';
 
 type Props = {
@@ -14,6 +14,8 @@ type Props = {
   slug: string;
   tickets: EventTicket[];
   isMultiSlots: boolean;
+  /** Open slots from the detail payload; only meaningful when isMultiSlots. */
+  slots: EventSlot[];
 };
 
 /** Odoo returns 0 for a free ticket and null when event_product is absent. */
@@ -27,7 +29,7 @@ const isFree = (ticket: EventTicket) => !ticket.price || ticket.price <= 0;
  * charge has to go through the sale.order / payment pipeline — money is never
  * computed or collected here.
  */
-export default function RegisterIsland({ eventId, tickets, isMultiSlots }: Props) {
+export default function RegisterIsland({ eventId, tickets, isMultiSlots, slots }: Props) {
   // Pre-hydration clicks are lost, so every button stays disabled until mount —
   // the same gate AddToCartIsland and NewsletterIsland use.
   const ready = useHydrated();
@@ -35,6 +37,11 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots }: Props
   const [done, setDone] = useState<number[]>([]);
   const [error, setError] = useState('');
   const [signInRequired, setSignInRequired] = useState(false);
+  const [slotId, setSlotId] = useState(0);
+  // The slot is chosen once for the visit, not per ticket - one session, one
+  // time. The buttons stay disabled until it is picked, so the API's
+  // slot_required 422 is a server-side backstop rather than the normal path.
+  const needsSlot = isMultiSlots && slotId === 0;
 
   async function register(ticketId: number) {
     setBusy(ticketId);
@@ -44,7 +51,9 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots }: Props
       await primeCsrf();
       await apiCall(`/api/v1/events/${eventId}/register`, {
         method: 'POST',
-        body: JSON.stringify({ ticket_id: ticketId }),
+        body: JSON.stringify(
+          isMultiSlots ? { ticket_id: ticketId, slot_id: slotId }
+                       : { ticket_id: ticketId }),
       });
       setDone((previous) => [...previous, ticketId]);
     } catch (caught) {
@@ -69,6 +78,30 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots }: Props
 
   return (
     <div className="mt-4" data-testid="ticket-list">
+      {isMultiSlots && (
+        slots.length === 0 ? (
+          // Every slot is past or sold out. The detail payload only carries
+          // OPEN slots, so an empty list here means nothing is bookable.
+          <p className="mb-4 text-sm text-neutral-500" data-testid="register-no-slots">
+            No sessions are currently open for registration.
+          </p>
+        ) : (
+          <label className="mb-4 flex flex-wrap items-center gap-3 text-sm">
+            <span className="font-medium">Session</span>
+            <select
+              value={slotId}
+              onChange={(changed) => setSlotId(Number(changed.target.value))}
+              data-testid="register-slot"
+              className="rounded-lg border border-neutral-300 bg-transparent px-3 py-2 dark:border-neutral-700"
+            >
+              <option value={0}>Choose a session…</option>
+              {slots.map((slot) => (
+                <option key={slot.id} value={slot.id}>{slot.display_name}</option>
+              ))}
+            </select>
+          </label>
+        )
+      )}
       <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
         {tickets.map((ticket) => (
           <li key={ticket.id} className="flex flex-wrap items-center gap-4 py-4" data-testid="ticket-row">
@@ -84,17 +117,13 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots }: Props
             </p>
             {done.includes(ticket.id) ? (
               <p className="text-sm font-medium" data-testid="register-done">You&rsquo;re registered ✓</p>
-            ) : isMultiSlots ? (
-              // Slot pickers are out of scope; the API takes a slot_id for later.
-              <p className="text-sm text-neutral-500" data-testid="register-multi-slot">
-                Register on the event page in Odoo
-              </p>
             ) : isFree(ticket) ? (
               <button
                 type="button"
                 onClick={() => register(ticket.id)}
-                disabled={!ready || busy !== 0}
+                disabled={!ready || busy !== 0 || needsSlot || (isMultiSlots && slots.length === 0)}
                 data-testid="register-button"
+                title={needsSlot ? 'Choose a session first' : undefined}
                 className="shrink-0 rounded-full bg-neutral-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
               >
                 {busy === ticket.id ? 'Registering…' : 'Register'}
