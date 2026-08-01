@@ -12,11 +12,13 @@ Deployment: same server behind Nginx. **Routing standard — `/api/v1/*` → Odo
 
 **Slices 0–3 are COMPLETE and verified.** Slice 3 shipped the checkout API (contact/address/delivery/transaction/order-read), the HMAC settle endpoint, the PSP driver seam, and the Next.js checkout flow.
 
-**Slice 4 (content + composer) — Odoo side COMPLETE: 277 unit tests, 0 failures.** Shipped: the `block_page` `draft_json`/`published_json` split with `action_publish` and migration `19.0.2.0.0`; the 13-block typed validator; composer endpoints (draft read/write, publish, expiring HMAC preview tokens); the `ir.attachment` media library; blog and event read APIs; free-ticket registration; newsletter subscribe; a sitemap covering pages/blog/events; and a **seeded odoo.com-style homepage** (slug `home`). The Next.js side (block components, blog/event pages, Draft Mode, the composer UI, e2e) is in progress — see [`docs/superpowers/plans/2026-07-31-slice-4-content-composer.md`](docs/superpowers/plans/2026-07-31-slice-4-content-composer.md). Slice 5 is specced but not implemented.
+**Slice 4 (content + composer) — Odoo side COMPLETE: 277 unit tests, 0 failures.** Shipped: the `block_page` `draft_json`/`published_json` split with `action_publish` and migration `19.0.2.0.0`; the 13-block typed validator; composer endpoints (draft read/write, publish, expiring HMAC preview tokens); the `ir.attachment` media library; blog and event read APIs; free-ticket registration; newsletter subscribe; a sitemap covering pages/blog/events; and a **seeded odoo.com-style homepage** (slug `home`). The Next.js side shipped with it.
+
+**Slices 5a (portal read) and 5b (productionize) are COMPLETE: 339 unit tests, 47 e2e, 0 failures.** 5b's Phase A/B (outbox + cron drain, shared login throttle, request-id logging, health endpoints, Redis ISR cache, multi-worker audit) is verified by test; its Phase C deploy artifacts (`deploy/` Nginx/systemd/CI/OpenAPI/RUNBOOK) are **reviewed but unexecuted** — no nginx, systemd or CI runner exists on this machine. `deploy/RUNBOOK.md` §6 is the authoritative list of what has never run.
 
 **This project now targets Odoo 19 COMMUNITY.** The server lives at `/Users/hacenemeziani/Documents/github/odoo19` and the config to use is **`odoo-ce.conf`** (not `odoo.conf`, which still points at an Enterprise addons overlay). The database `odoo_nextjs` is loaded **with demo data** — 7 published blog posts, 7 published events (5 free / 5 paid tickets), 27 published products, **two websites**, and a "Benelux" pricelist carrying a global 10% rule that reprices delivery products. Logins: backoffice `admin`/`admin`, demo portal user `portal`/`portal`.
 
-**Deployment prerequisites:** a chart of accounts must be loaded or no payment can post — run `odoo-addon/website_api/tools/load_chart_of_accounts.py` once per database (idempotent). Slice 4 adds a second: `website_api.preview_secret` (Odoo `ir.config_parameter`) must match `PREVIEW_SECRET` (Next.js env) or draft previews fail closed with 503.
+**Deployment prerequisites:** a chart of accounts must be loaded or no payment can post — run `odoo-addon/website_api/tools/load_chart_of_accounts.py` once per database (idempotent). Slice 4 adds a second: `website_api.preview_secret` (Odoo `ir.config_parameter`) must match `PREVIEW_SECRET` (Next.js env) or draft previews fail closed with 503. Slice 5b adds two more: `website_api.revalidate_url`/`revalidate_secret` must be set or the outbox fills without draining (it waits, by design — no attempts are burned), and `REDIS_URL` must be set for both `next build` and every `next start` when running more than one Next instance. The full list lives in `deploy/RUNBOOK.md`.
 
 Work is organised as slices. Read [`docs/superpowers/specs/2026-07-31-roadmap.md`](docs/superpowers/specs/2026-07-31-roadmap.md) first — it holds the decision log and links every slice spec. Each spec ends with an authoritative **Reconciliation resolutions** section that overrides contradictory body text.
 
@@ -39,9 +41,11 @@ odoo-addon/website_api/
   utils/auth_guard.py   @api_endpoint (context + CSRF + error enveloping), @require_user
   utils/context.py      binds current website + safe company set into request env
   utils/revalidate.py   _register_revalidate() — the ONLY way to trigger ISR revalidation
+                        (writes website_api.revalidation_outbox rows; ir.cron drains)
   utils/body.py         json_body() + require_int/require_id_list for type='http' routes
   utils/merge.py        merge_guest_cart() — the guest→user cart reconciliation
-  utils/throttle.py     per-account login throttle (PROCESS-local; Nginx zone is the real line)
+  utils/throttle.py     per-account login throttle on website_api.login_attempt —
+                        OWN cursor per op (see Productionize gotchas); Nginx zone is the front line
   utils/checkout.py     checkout summary projection (zero money arithmetic)
   utils/partner.py      guest binding anti-takeover rule + address writes
   utils/hmac_guard.py   settle signature + replay window; FAILS CLOSED on an unset secret
@@ -54,6 +58,10 @@ odoo-addon/website_api/
   models/website_block.py   website_api.block_page (model name differs from file name);
                             draft/published split + action_publish + _seed_default_pages
   models/psp_event.py       website_api.psp_event — shared webhook dedup + HMAC nonce store
+  models/revalidation_outbox.py  the durable purge queue: enqueue/drain/vacuum + partial unique index
+  models/login_attempt.py   website_api.login_attempt — the shared throttle counter table
+  utils/logging.py          RequestIdFilter — total; twin of nextjs-app/lib/log.ts
+  data/ir_cron.xml          the outbox drain (1 min) and vacuum (1 day) crons
   models/redirect.py        website_api.redirect + slug_redirect.mixin (product/blog/event/page)
   models/blog_post.py, models/event_event.py   slug redirects + revalidation hooks
   migrations/19.0.2.0.0/post-migrate.py  content_json → draft_json/published_json
@@ -64,7 +72,10 @@ nextjs-app/             App Router; lib/odoo.ts, lib/cart.ts, lib/checkout.ts, l
                         components/blocks/, components/checkout/, components/*Island.tsx,
                         app/[[...slug]], app/shop, app/cart, app/login, app/checkout,
                         app/api/revalidate, app/api/psp/{create-intent,webhook,fake-confirm}
-deploy/nginx.conf.example
+nextjs-app/cache-handler.js    Redis ISR cache (cacheHandler SINGULAR; see 5b gotchas)
+deploy/                   nginx.conf.example, odoo.prod.conf.example, systemd/, openapi.yaml,
+                          RUNBOOK.md (deploy order, rotation, multi-worker sign-off, the
+                          not-verified list), scripts/throttle-probe.sh
 docs/superpowers/{specs,plans}/
 ```
 
@@ -161,6 +172,22 @@ cd nextjs-app && npm run test:e2e
 - The invoice report action **is** group-gated to `account.group_account_invoice`/`group_account_readonly` (`account/views/account_report.xml:17`), so the sudo render is required; the as-user `read_own` check must stay ahead of it. Measured: reducing `read_own` to a bare `browse()` makes the foreign-invoice PDF test fail `200 != 404` — it really does hand partner A a rendered copy of partner B's invoice.
 - The invoice report's `attachment` field is **empty**, so rendering creates no `ir.attachment`. Do not "optimize" by enabling attachment caching — that would store a customer's PDF under a sudo-created record.
 - **Cancelling an order does NOT delete the `stock.move` it left behind.** `action_confirm` launches a stock rule even for a `consu` product, so an e2e teardown must run `unlinkOrders` → `deletePickingsForProducts` → product unlink, in that order, or the product unlink fails with `stock_move_product_id_fkey`.
+
+### Productionize (Slice 5b)
+
+- **The outbox row is written IN the business transaction; only the HTTP call is post-commit, from the cron.** This does not contradict the locked "revalidation fires post-commit" rule: that rule forbids calling the *frontend* pre-commit (it would cache the pre-commit row, and a frontend outage would fail the ERP write). Inserting a local row has neither problem, and it closes the durability hole where a process dying between COMMIT and the callback dropped the tags with nothing to replay. The price: purge latency went from milliseconds to up to one minute (the cron interval), which is why the frontend TTL stays.
+- **A partial unique index cannot be a `models.Constraint`** — it has no `WHERE`. Use `tools.create_index(cr, name, table, ['col'], where="state = 'pending'", unique=True)` from `init()`.
+- **Coalescing uses `INSERT ... ON CONFLICT DO NOTHING`**, never search-then-create: two workers pass the Python check simultaneously and the `IntegrityError` would poison a request transaction — for a cache hint.
+- **Raw SQL does not see buffered ORM writes.** Both `enqueue()` and `vacuum()` must `flush_model()` first or they act on stale rows — measured twice: an enqueue silently swallowed by a not-yet-flushed `state='done'`, and a vacuum test red because the flush stamped `write_date` over a backdated value.
+- **The throttle reads AND writes on its own cursor.** Odoo connects `ISOLATION_LEVEL_REPEATABLE_READ` (`sql_db.py:373`), so a read on the caller's cursor sees a snapshot from the start of the request and misses failures other workers committed since — measured: switching `is_locked` to the caller's cursor fails `test_an_account_locks_after_the_configured_failures` outright. A shared table read through a stale snapshot is still a per-process throttle.
+- **`cacheHandler` (singular) serves ISR; `cacheHandlers` (plural) serves `'use cache'` only** and would be a handler that is never called. Pair with `cacheMaxMemorySize: 0` or an instance answers from its own memory after another purged Redis.
+- **A page's cache tags do NOT arrive in the handler's `ctx.tags`.** Only FETCH entries get those; APP_PAGE/APP_ROUTE/PAGES carry theirs in the entry's `x-next-cache-tags` header (`file-system-cache.js:216`). A handler reading only `ctx.tags` stores pages with no tags and `revalidateTag` purges nothing — measured before fixing `cache-handler.js`.
+- **A logging filter must be TOTAL.** Cron, shell and module loading log with no request in scope; a filter that raises or omits the attribute makes the formatter die and the line vanish. `'-'` is the placeholder. Install at module load, not `post_init_hook` (which never fires on `-u`).
+- **Every hand-rolled error boundary must re-raise `PG_RETRY_EXCEPTIONS`.** The guard does; `psp_internal.settle` did not (it cannot use the guard — webhooks have no CSRF cookie) and the 5b exit gate reproduced the exact documented symptom: a different e2e test failing per run, `could not serialize access` in the log. Grep for `except Exception` next to `map_exception` when adding any new boundary.
+- **The CSRF cookie seed races on first touch.** Parallel island GETs each start cookie-less, so each response seeds a different token and the last Set-Cookie wins; a mutation dispatched in that window legitimately 403s. `lib/api.ts` retries once on `csrf_failed` (safe: the 403 pre-dates the handler body; the attacker still cannot read the cookie), and the e2e add-to-cart helpers wait for the *successful* POST.
+- **Odoo prefork does not serve requests on this macOS machine** (HTTP workers churn, the port never answers; unit tests refuse worker mode by design). The multi-worker property was proven with two independent Odoo processes on one database — see `deploy/RUNBOOK.md` §5. A real `workers ≥ 2` boot belongs to the first Linux deploy.
+- **e2e specs that mutate content must call `drainRevalidationOutbox(odoo)`** (e2e/odoo.ts) instead of polling: delivery now rides a one-minute cron the spec cannot see.
+- **Rotation:** `/api/revalidate` accepts `REVALIDATE_SECRET_PREV` during overlap. Rotation order is in `deploy/RUNBOOK.md` §4.
 
 ## Next.js gotchas
 
