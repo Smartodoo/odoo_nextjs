@@ -41,13 +41,13 @@ export default async function BlogPostPage({ params }: Props) {
   const post = await load(slug);
   return (
     <main className="mx-auto w-full max-w-3xl px-4 py-12 sm:px-6">
-      <p className="text-sm text-neutral-500">
+      <p className="text-sm opacity-60">
         {post.blog?.name}{post.author_name ? ` · ${post.author_name}` : ''}
       </p>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight" data-testid="post-title">
+      <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }} data-testid="post-title">
         {post.name}
       </h1>
-      {post.subtitle && <p className="mt-3 text-lg text-neutral-600 dark:text-neutral-400">{post.subtitle}</p>}
+      {post.subtitle && <p className="mt-3 text-lg opacity-70">{post.subtitle}</p>}
       {post.cover_image && (
         <img src={post.cover_image} alt="" className="mt-8 w-full rounded-2xl object-cover" />
       )}
@@ -58,7 +58,7 @@ export default async function BlogPostPage({ params }: Props) {
         <div className="mt-10 flex flex-wrap gap-2">
           {post.tags.map((tag) => (
             <span key={tag.id}
-              className="rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
+              className="rounded-full border border-black/10 px-3 py-1 text-xs opacity-70">
               {tag.name}
             </span>
           ))}

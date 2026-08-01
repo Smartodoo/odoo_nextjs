@@ -10,7 +10,10 @@ export default function Faq(props: BlockProps<'faq'>) {
     <section className="py-16 sm:py-24">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
         {props.title && (
-          <h2 className="mb-10 text-center text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+          <h2
+            className="mb-10 text-center text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+            style={{ color: 'var(--o-cc1-headings)' }}
+          >
             {props.title}
           </h2>
         )}
@@ -18,21 +21,21 @@ export default function Faq(props: BlockProps<'faq'>) {
             dt/dd/div, so <details> children made screen readers announce a
             list with zero terms. <details>/<summary> carries the
             question/answer semantics on its own. */}
-        <div className="divide-y divide-neutral-200 border-y border-neutral-200">
+        <div className="divide-y divide-black/10 border-y border-black/10">
           {props.items.map((item, index) => (
             <details key={index} className="group py-5">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium">
                 {item.q}
                 <span
                   aria-hidden
-                  className="text-xl leading-none text-neutral-400 transition-transform duration-200 group-open:rotate-45"
+                  className="text-xl leading-none opacity-50 transition-transform duration-200 group-open:rotate-45"
                 >
                   +
                 </span>
               </summary>
               <Prose
                 html={item.a}
-                className="mt-3 text-sm leading-6 text-neutral-600"
+                className="mt-3 text-sm leading-6 opacity-70"
               />
             </details>
           ))}

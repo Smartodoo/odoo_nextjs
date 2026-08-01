@@ -17,15 +17,15 @@ export default async function ShopPage() {
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <header className="mb-8 flex items-baseline justify-between border-b border-neutral-200 pb-6 dark:border-neutral-800">
-        <h1 className="text-3xl font-semibold tracking-tight">Shop</h1>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+      <header className="mb-8 flex items-baseline justify-between border-b border-black/10 pb-6">
+        <h1 className="text-3xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Shop</h1>
+        <p className="text-sm opacity-60">
           {items.length} {items.length === 1 ? 'product' : 'products'}
         </p>
       </header>
 
       {items.length === 0 ? (
-        <p className="py-24 text-center text-neutral-500 dark:text-neutral-400">
+        <p className="py-24 text-center opacity-60">
           No products yet — publish one in Odoo and it appears here.
         </p>
       ) : (
@@ -36,7 +36,7 @@ export default async function ShopPage() {
           {items.map((product) => (
             <li key={product.id} className="group">
               <Link href={`/shop/${product.slug}`} className="block">
-                <div className="aspect-square overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-900">
+                <div className="aspect-square overflow-hidden rounded-xl bg-surface" style={{ color: 'var(--o-cc2-text)' }}>
                   {/*
                     Plain <img>, not next/image: the src is an Odoo-served
                     /web/image/... URL that already picks its variant server-side
@@ -51,11 +51,11 @@ export default async function ShopPage() {
                     className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-105"
                   />
                 </div>
-                <h2 className="mt-4 text-sm font-medium text-neutral-900 group-hover:underline group-hover:underline-offset-4 dark:text-neutral-100">
+                <h2 className="mt-4 text-sm font-medium group-hover:underline group-hover:underline-offset-4">
                   {product.name}
                 </h2>
                 {/* Anonymous list price only - the shared cache must stay anonymous. */}
-                <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+                <p className="mt-1 text-sm opacity-60">
                   {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>

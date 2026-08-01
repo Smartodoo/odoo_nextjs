@@ -50,12 +50,12 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
           }`}
         >
           {props.title && (
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">{props.title}</h2>
+            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl" style={{ color: 'var(--o-cc1-headings)' }}>{props.title}</h2>
           )}
           <Link
             href="/shop"
             prefetch={false}
-            className="shrink-0 text-sm font-medium text-neutral-600 underline-offset-4 hover:underline"
+            className="shrink-0 text-sm font-medium opacity-70 underline-offset-4 hover:underline"
           >
             All products
           </Link>
@@ -78,7 +78,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
                   {product.name}
                 </h3>
                 {/* Anonymous list price only — the shared cache stays anonymous. */}
-                <p className="mt-1 text-sm text-neutral-500">
+                <p className="mt-1 text-sm opacity-60">
                   {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>

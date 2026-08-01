@@ -9,7 +9,7 @@ import type { BlockProps } from '@/lib/blocks';
 export default function Hero(props: BlockProps<'hero'>) {
   const centered = props.align === 'center';
   return (
-    <section className="hero-surface relative isolate overflow-hidden border-b border-neutral-200">
+    <section className="hero-surface relative isolate overflow-hidden border-b border-black/10">
       <div
         className={`mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8 lg:py-32 ${
           centered ? 'text-center' : ''
@@ -19,13 +19,14 @@ export default function Hero(props: BlockProps<'hero'>) {
           className={`text-4xl font-semibold leading-[1.05] tracking-tight text-balance sm:text-6xl lg:text-7xl ${
             centered ? 'mx-auto max-w-4xl' : 'max-w-4xl'
           }`}
+          style={{ color: 'var(--o-cc1-headings)' }}
         >
           {props.title}
         </h1>
 
         {props.subtitle && (
           <p
-            className={`mt-6 max-w-2xl text-lg leading-8 text-pretty text-neutral-600 sm:text-xl ${
+            className={`mt-6 max-w-2xl text-lg leading-8 text-pretty opacity-70 sm:text-xl ${
               centered ? 'mx-auto' : ''
             }`}
           >

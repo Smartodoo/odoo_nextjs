@@ -34,15 +34,15 @@ export default async function EventPage({ params }: Props) {
   }
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-      <p className="text-sm text-neutral-500">
+      <p className="text-sm opacity-60">
         {event.date_begin} → {event.date_end} ({event.date_tz})
       </p>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight" data-testid="event-title">
+      <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }} data-testid="event-title">
         {event.name}
       </h1>
-      {event.subtitle && <p className="mt-3 text-lg text-neutral-600 dark:text-neutral-400">{event.subtitle}</p>}
+      {event.subtitle && <p className="mt-3 text-lg opacity-70">{event.subtitle}</p>}
       {(event.address || event.organizer) && (
-        <p className="mt-4 text-sm text-neutral-500">
+        <p className="mt-4 text-sm opacity-60">
           {event.address}{event.organizer ? ` · Organised by ${event.organizer}` : ''}
         </p>
       )}

@@ -13,9 +13,9 @@ export default function Columns(props: BlockProps<'columns'>) {
         {props.columns.map((column, index) => (
           <div key={index}>
             {column.heading && (
-              <h3 className="mb-3 text-lg font-semibold tracking-tight">{column.heading}</h3>
+              <h3 className="mb-3 text-lg font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>{column.heading}</h3>
             )}
-            <Prose html={column.html} className="text-neutral-600" />
+            <Prose html={column.html} className="opacity-70" />
           </div>
         ))}
       </div>

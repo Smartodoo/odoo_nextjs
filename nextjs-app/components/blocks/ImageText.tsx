@@ -27,18 +27,21 @@ export default function ImageText(props: BlockProps<'image_text'>) {
           ) : (
             <div
               aria-hidden
-              className="decor-panel aspect-[4/3] w-full rounded-2xl border border-neutral-200/70"
+              className="decor-panel aspect-[4/3] w-full rounded-2xl border border-black/10"
             />
           )}
         </div>
 
         <div className="w-full lg:w-1/2">
-          <h2 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+          <h2
+            className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+            style={{ color: 'var(--o-cc1-headings)' }}
+          >
             {props.title}
           </h2>
           <Prose
             html={props.html}
-            className="mt-5 text-base leading-7 text-neutral-600"
+            className="mt-5 text-base leading-7 opacity-70"
           />
         </div>
       </div>

@@ -16,11 +16,11 @@ export default async function BlogIndex() {
   const { items } = await listPosts();
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <header className="mb-10 border-b border-neutral-200 pb-6 dark:border-neutral-800">
-        <h1 className="text-3xl font-semibold tracking-tight">Blog</h1>
+      <header className="mb-10 border-b border-black/10 pb-6">
+        <h1 className="text-3xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Blog</h1>
       </header>
       {items.length === 0 ? (
-        <p className="py-24 text-center text-neutral-500">No posts yet.</p>
+        <p className="py-24 text-center opacity-60">No posts yet.</p>
       ) : (
         <ul className="grid grid-cols-1 gap-x-8 gap-y-12 sm:grid-cols-2 lg:grid-cols-3"
             data-testid="blog-grid">
@@ -31,14 +31,14 @@ export default async function BlogIndex() {
                     publishes /web/image/ covers, so most posts have none and an
                     always-rendered box is a column of empty grey rectangles. */}
                 {post.cover_image && (
-                  <div className="mb-4 aspect-[16/9] overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-900">
+                  <div className="mb-4 aspect-[16/9] overflow-hidden rounded-xl bg-surface" style={{ color: 'var(--o-cc2-text)' }}>
                     {/* Plain <img>: the src is an Odoo-served /web/image/... URL
                         that already cache-busts on write_date. */}
                     <img src={post.cover_image} alt="" loading="lazy"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                   </div>
                 )}
-                <div className="flex items-center gap-3 text-xs text-neutral-500">
+                <div className="flex items-center gap-3 text-xs opacity-60">
                   {post.blog && <span className="font-medium">{post.blog.name}</span>}
                   <time>{formatDate(post.post_date)}</time>
                 </div>
@@ -46,7 +46,7 @@ export default async function BlogIndex() {
                   {post.name}
                 </h2>
                 {post.teaser && (
-                  <p className="mt-2 line-clamp-2 text-sm text-neutral-600 dark:text-neutral-400">{post.teaser}</p>
+                  <p className="mt-2 line-clamp-2 text-sm opacity-70">{post.teaser}</p>
                 )}
               </Link>
             </li>

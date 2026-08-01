@@ -23,6 +23,7 @@ export default function EventSeatsIsland({ slug }: { slug: string }) {
   if (!availability?.event.seats_limited) return null;
   return (
     <p className="mt-4 inline-block rounded-full bg-surface px-3 py-1 text-sm"
+       style={{ color: 'var(--o-cc2-text)' }}
        data-testid="event-seats">
       {availability.event.seats_available} seats left
     </p>

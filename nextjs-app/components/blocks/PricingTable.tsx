@@ -27,14 +27,15 @@ export default function PricingTable(props: BlockProps<'pricing_table'>) {
                   ? 'border-transparent bg-surface shadow-xl ring-2 ring-brand'
                   : 'border-neutral-200/80 hover:border-neutral-300 hover:shadow-md'
               }`}
+              style={plan.highlighted ? { color: 'var(--o-cc2-text)' } : undefined}
             >
               <h3 className="text-base font-semibold tracking-tight">{plan.name}</h3>
               <p className="mt-4 text-4xl font-semibold tracking-tight">{plan.price}</p>
               {plan.period && (
-                <p className="mt-1 text-sm text-neutral-500">{plan.period}</p>
+                <p className="mt-1 text-sm opacity-60">{plan.period}</p>
               )}
               {plan.features.length > 0 && (
-                <ul className="mt-6 grow space-y-3 text-sm text-neutral-600">
+                <ul className="mt-6 grow space-y-3 text-sm opacity-70">
                   {plan.features.map((feature, featureIndex) => (
                     <li key={featureIndex} className="flex gap-3">
                       <span aria-hidden className="mt-0.5 text-brand">
