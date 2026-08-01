@@ -1,0 +1,119 @@
+"""Website themes: the token validator, the model, and the API.
+
+The validator is the write-side twin of nextjs-app/lib/theme.ts. Python is
+authoritative on write (strict, raises); TypeScript fails closed on read
+(any invalid document renders the DEFAULT theme). Change one, change the
+other - the pairing convention utils/blocks.py established.
+"""
+
+from odoo.exceptions import ValidationError
+from odoo.tests import TransactionCase, tagged
+
+from ..utils import theme_tokens
+
+
+def _valid():
+    """A minimal valid document. Tests mutate COPIES of this."""
+    return {
+        'schema_version': 1,
+        'palette_name': 'default-light-1',
+        'colors': {
+            'o-color-1': '#7ED1ED', 'o-color-2': '#FDE5C1',
+            'o-color-3': '#FFFBF6', 'o-color-4': '#FFFFFF',
+            'o-color-5': '#384347',
+        },
+        'combinations': {
+            'cc1': {'bg': 'o-color-4'}, 'cc2': {'bg': 'o-color-3'},
+            'cc3': {'bg': 'o-color-2'}, 'cc4': {'bg': 'o-color-1'},
+            'cc5': {'bg': 'o-color-5'},
+        },
+        'fonts': {'body': 'Inter', 'headings': 'Inter Tight'},
+        'layout': {'header': 'default', 'footer': 'descriptive',
+                   'menu_cc': 1, 'footer_cc': 1},
+        'buttons': {'primary_style': 'fill', 'secondary_style': 'outline',
+                    'radius': '0.5rem'},
+    }
+
+
+@tagged('post_install', '-at_install')
+class TestThemeTokens(TransactionCase):
+
+    def test_a_valid_document_round_trips(self):
+        cleaned = theme_tokens.validate_tokens(_valid())
+        self.assertEqual(cleaned['colors']['o-color-1'], '#7ED1ED')
+        self.assertEqual(cleaned['fonts']['headings'], 'Inter Tight')
+
+    def test_default_theme_is_itself_valid(self):
+        # The fallback both runtimes render must never be the thing that
+        # fails validation.
+        theme_tokens.validate_tokens(theme_tokens.DEFAULT_THEME)
+
+    def test_colors_must_be_seven_char_hex(self):
+        for bad in ('#FFF', 'FFFFFF', '#GGGGGG', 'red', '#FFFFFF00', ''):
+            doc = _valid()
+            doc['colors']['o-color-1'] = bad
+            with self.assertRaises(ValidationError, msg=repr(bad)):
+                theme_tokens.validate_tokens(doc)
+
+    def test_all_five_palette_colors_are_required(self):
+        doc = _valid()
+        del doc['colors']['o-color-3']
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
+    def test_combination_values_are_ref_hex_or_absent(self):
+        doc = _valid()
+        doc['combinations']['cc1']['text'] = 'o-color-5'   # ref: fine
+        doc['combinations']['cc1']['link'] = '#123456'     # hex: fine
+        theme_tokens.validate_tokens(doc)
+        doc['combinations']['cc1']['text'] = 'o-color-9'   # no such token
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
+    def test_fonts_come_from_the_closed_list(self):
+        doc = _valid()
+        doc['fonts']['body'] = 'Comic Sans MS'
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
+    def test_layout_variants_are_the_closed_enums(self):
+        for key, bad in (('header', 'hamburger'), ('footer', 'mega'),
+                         ('menu_cc', 0), ('menu_cc', 6), ('footer_cc', 'x')):
+            doc = _valid()
+            doc['layout'][key] = bad
+            with self.assertRaises(ValidationError, msg=f'{key}={bad!r}'):
+                theme_tokens.validate_tokens(doc)
+
+    def test_button_options_are_closed(self):
+        doc = _valid()
+        doc['buttons']['radius'] = '3px'
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+        doc = _valid()
+        doc['buttons']['primary_style'] = 'ripple'
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
+    def test_unknown_keys_are_rejected(self):
+        # Strict on write: a typo like 'fontz' must fail loudly here, not
+        # silently render defaults on the frontend.
+        for path in ('top', 'colors', 'layout'):
+            doc = _valid()
+            (doc if path == 'top' else doc[path])['surprise'] = 1
+            with self.assertRaises(ValidationError, msg=path):
+                theme_tokens.validate_tokens(doc)
+
+    def test_non_dict_documents_are_rejected(self):
+        for bad in (None, [], 'theme', 7):
+            with self.assertRaises(ValidationError, msg=repr(bad)):
+                theme_tokens.validate_tokens(bad)
+
+    def test_sanitize_published_returns_default_for_garbage(self):
+        # The read-side helper mirrors lib/theme.ts: NEVER raises, always
+        # returns something renderable.
+        self.assertEqual(theme_tokens.sanitize_published(None),
+                         theme_tokens.DEFAULT_THEME)
+        self.assertEqual(theme_tokens.sanitize_published({'colors': 3}),
+                         theme_tokens.DEFAULT_THEME)
+        doc = _valid()
+        self.assertEqual(theme_tokens.sanitize_published(doc), doc)

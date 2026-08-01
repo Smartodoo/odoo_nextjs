@@ -25,3 +25,4 @@ from . import test_newsletter
 from . import test_portal
 from . import test_outbox
 from . import test_throttle
+from . import test_theme
