@@ -1,0 +1,208 @@
+# The /api/v1 surface Odoo owns — the shapes the frontend depends on.
+#
+# The value of this file is the DRIFT CHECK, not the documentation: the
+# frontend's compiled types and scripts/check-contract.ts both derive from it,
+# so a serializer change that breaks a promise here fails CI instead of a page
+# silently rendering blank. Kept honest by rule: it documents what the code
+# returns TODAY, verified against the serializers and a live Odoo — when the
+# two disagree, fix this file, the code is the one that is tested.
+#
+# Deliberately partial. Mutating checkout/cart routes and the composer are
+# session-choreography whose contract lives in the e2e suite; listing every
+# route here would be a second test suite that drifts.
+openapi: 3.1.0
+info:
+  title: website_api
+  version: "19.0.2.0.0"
+  description: >
+    The /api/v1 surface Odoo owns. Every Next-owned route lives outside
+    /api/v1 by the project routing standard, so this document and the Nginx
+    split describe the same boundary.
+components:
+  schemas:
+    Meta:
+      type: object
+      required: [request_id]
+      properties:
+        request_id:
+          type: [string, "null"]
+          description: Minted by Nginx, echoed by both runtimes.
+    Error:
+      type: object
+      required: [error, meta]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: object }
+        meta: { $ref: "#/components/schemas/Meta" }
+    Money:
+      type: number
+      description: >
+        Computed by Odoo and echoed verbatim. Never recomputed in TypeScript —
+        the pricing-oracle rule. The sibling `currency` field is the ISO 4217
+        code this amount is denominated in; a payload can carry more than one
+        currency (company vs pricelist), so codes are per-amount, not per-doc.
+    Envelope:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { type: object }
+        meta: { $ref: "#/components/schemas/Meta" }
+    ProductSummary:
+      type: object
+      required: [id, name, slug, list_price, currency]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        sku: { type: [string, "null"] }
+        image: { type: [string, "null"], description: "/web/image/... path served by Odoo" }
+        list_price: { $ref: "#/components/schemas/Money" }
+        currency: { type: string }
+    PortalDocumentSummary:
+      type: object
+      required: [id, name, state, amount_total, currency]
+      properties:
+        id: { type: integer }
+        name: { type: string, description: "Sequential (S00042 / INV/...) — authorizes nothing" }
+        state: { type: string }
+        amount_total: { $ref: "#/components/schemas/Money" }
+        currency: { type: string }
+    CursorPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items: { type: array }
+        next_cursor:
+          type: [integer, "null"]
+          description: >
+            Keyset cursor on `id` — the SAME column the list is ordered by,
+            or pagination drops and duplicates rows when two documents share
+            a date. Pass back as ?cursor=.
+paths:
+  /api/v1/me:
+    get:
+      summary: Session probe. Never cached, never errors for anonymous.
+      responses:
+        "200":
+          description: >
+            data.authenticated is false with data.partner null for a visitor;
+            true with a partner object for a session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [authenticated, partner]
+                    properties:
+                      authenticated: { type: boolean }
+                      partner: { type: [object, "null"] }
+                  meta: { $ref: "#/components/schemas/Meta" }
+  /api/v1/pages/{slug}:
+    get:
+      summary: A published composed page. 404 for drafts and unknowns alike.
+      responses:
+        "200":
+          description: data carries blocks, name, slug, seo, published_version.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [blocks, name, slug, seo, published_version]
+                    properties:
+                      blocks:
+                        type: array
+                        description: >
+                          The closed 13-type block set. Unknown types are
+                          rejected on write and render as nothing on read.
+                      name: { type: string }
+                      slug: { type: string }
+                      seo: { type: object }
+                      published_version: { type: integer, description: "Cache key, not history" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "404": { description: Draft, unpublished or unknown — one answer for all three. }
+  /api/v1/catalog/products:
+    get:
+      summary: Published products, keyset-paginated.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: "#/components/schemas/CursorPage" }
+                      - type: object
+                        properties:
+                          items:
+                            type: array
+                            items: { $ref: "#/components/schemas/ProductSummary" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+  /api/v1/catalog/products/{id}:
+    get:
+      summary: One published product; anonymous price in company currency.
+      responses:
+        "200": { description: data carries the product detail projection. }
+        "404": { description: Unknown or unpublished — same answer. }
+  /api/v1/cart:
+    get:
+      summary: The session cart. Always no-store; Vary Cookie.
+      responses:
+        "200":
+          description: data.cart is the cart projection, or null with no cart.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [cart]
+                    properties:
+                      cart: { type: [object, "null"] }
+                  meta: { $ref: "#/components/schemas/Meta" }
+  /api/v1/portal/orders:
+    get:
+      summary: The customer's confirmed orders. Record rules scope; no partner clause in code.
+      responses:
+        "200":
+          description: >
+            CursorPage of PortalDocumentSummary plus date_order. no-store.
+            Anonymous gets 401, not an empty list.
+        "401": { description: No session. }
+  /api/v1/portal/orders/{id}:
+    get:
+      summary: One order, lines labelled from line.name (never product display_name).
+      responses:
+        "200": { description: The document detail. }
+        "404":
+          description: >
+            "Not yours" and "does not exist" answer identically — order names
+            are sequential, so a 403 would be an enumeration oracle.
+  /api/v1/portal/invoices:
+    get:
+      summary: The customer's posted customer invoices/credit notes.
+      responses:
+        "200": { description: CursorPage of PortalDocumentSummary plus invoice_date and payment_state. }
+        "401": { description: No session. }
+  /api/v1/portal/invoices/{id}:
+    get:
+      summary: One invoice.
+      responses:
+        "200": { description: The document detail. }
+        "404": { description: Same-answer policy as orders. }
