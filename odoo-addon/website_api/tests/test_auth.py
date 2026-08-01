@@ -7,7 +7,6 @@ from odoo.tests import HttpCase, tagged
 
 from odoo.addons.auth_totp.models.totp import TOTP_SECRET_SIZE, hotp
 
-from ..utils import throttle
 
 
 @tagged('post_install', '-at_install')
@@ -36,10 +35,12 @@ class AuthCase(HttpCase):
         self.env['ir.config_parameter'].sudo().set_param(
             'website_api.allowed_origins', 'http://localhost:3100')
 
-        # Our throttle is PROCESS-local, not transactional, and HttpCase serves
-        # requests from threads in this very process - so a test that burns
-        # attempts would lock every later test out with the wrong error code.
-        throttle.reset()
+        # Our throttle commits on its OWN cursor (utils/throttle.py), precisely
+        # so a count survives a rollback - which means TransactionCase's
+        # rollback does NOT undo it and a test that burns attempts would lock
+        # every later test out with the wrong error code. Clear the table.
+        with self.registry.cursor() as cr:
+            cr.execute("DELETE FROM website_api_login_attempt")
 
         # Odoo's own cooldown (res_users.py:1212) is keyed on the SOURCE IP, and
         # every request in this suite comes from 127.0.0.1. Left enabled it

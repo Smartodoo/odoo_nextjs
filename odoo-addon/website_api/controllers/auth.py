@@ -106,7 +106,7 @@ class AuthController(http.Controller):
         if not login or not password:
             raise ApiError(422, 'invalid_field', 'login and password are required')
 
-        if throttle.is_locked(login):
+        if throttle.is_locked(request.env, login):
             raise ApiError(403, 'login_throttled',
                            'Too many attempts. Try again in a few minutes.')
 
@@ -121,7 +121,7 @@ class AuthController(http.Controller):
                 {'type': 'password', 'login': login, 'password': password},
             )
         except AccessDenied as exc:
-            throttle.record_failure(login)
+            throttle.record_failure(request.env, login)
             _logger.info("website_api: failed login for %r", login)
             raise ApiError(401, *_INVALID) from exc
 
@@ -134,10 +134,10 @@ class AuthController(http.Controller):
             # (http.py:1222). Do NOT merge, and do NOT echo the user back - the
             # caller has proved one factor, so anything we return here is
             # information a password-stuffer gets for free.
-            throttle.clear(login)
+            throttle.clear(request.env, login)
             return success({'mfa_required': True}, headers=NO_STORE)
 
-        throttle.clear(login)
+        throttle.clear(request.env, login)
         return _after_login(guest_cart_id)
 
     @http.route('/api/v1/auth/mfa', type='http', auth='public', methods=['POST'], csrf=False)

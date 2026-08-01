@@ -9,3 +9,4 @@ from . import psp_event
 from . import payment_transaction
 from . import sale_order
 from . import revalidation_outbox
+from . import login_attempt
