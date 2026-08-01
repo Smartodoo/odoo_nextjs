@@ -2,6 +2,7 @@
 
 import { apiCall } from '@/lib/api';
 import type { PageContent } from '@/lib/blocks';
+import { parseTheme, type ThemeTokens } from '@/lib/theme';
 
 /**
  * Typed client for the editor-only endpoints
@@ -71,3 +72,42 @@ export function uploadMedia(file: File): Promise<MediaItem> {
   // multipart/form-data with its own boundary.
   return apiCall<MediaItem>('/api/v1/media', { method: 'POST', body });
 }
+
+export type ThemePreset = { name: string; tokens: ThemeTokens };
+
+export async function getComposerTheme(): Promise<{
+  draft: ThemeTokens;
+  published: ThemeTokens;
+  version: number;
+  presets: ThemePreset[];
+}> {
+  // Every payload rides through parseTheme, which fails closed to
+  // DEFAULT_THEME — the same read-side contract the public layout uses.
+  const data = await apiCall<{
+    draft: unknown;
+    published: unknown;
+    version: number;
+    presets: { name: string; tokens: unknown }[];
+  }>('/api/v1/composer/theme');
+  return {
+    draft: parseTheme(data.draft),
+    published: parseTheme(data.published),
+    version: data.version,
+    presets: data.presets.map((preset) => ({
+      name: preset.name,
+      tokens: parseTheme(preset.tokens),
+    })),
+  };
+}
+
+export const putComposerTheme = (tokens: ThemeTokens) =>
+  apiCall('/api/v1/composer/theme', {
+    method: 'PUT',
+    body: JSON.stringify({ tokens }),
+  });
+
+export const publishComposerTheme = () =>
+  apiCall<{ version: number }>('/api/v1/composer/theme/publish', {
+    method: 'POST',
+    body: '{}',
+  });

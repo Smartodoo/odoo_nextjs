@@ -18,9 +18,12 @@ export default function EditorIndexPage() {
         Open a composed page by its slug. Editing requires an editor account.
       </p>
       <PagePicker />
-      <p className="mt-6 text-sm">
+      <p className="mt-6 flex gap-4 text-sm">
         <Link href="/editor/home" prefetch={false} className="underline" data-testid="editor-link-home">
           Edit the homepage
+        </Link>
+        <Link href="/editor/theme" prefetch={false} className="underline" data-testid="editor-theme-link">
+          Theme
         </Link>
       </p>
     </main>
