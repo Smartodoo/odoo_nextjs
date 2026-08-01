@@ -4,14 +4,23 @@ import { NextResponse } from 'next/server';
 import { log } from '@/lib/log';
 
 /**
- * Receives cache tags from Odoo's post-commit hook.
+ * Receives cache tags from the outbox cron's POST.
  *
  * Authenticated by a shared secret, not a session cookie, so it is deliberately
  * outside the CSRF/session guard: it is a server-to-server call.
+ *
+ * REVALIDATE_SECRET_PREV exists for rotation only: set the new value in Odoo
+ * and here, move the old one to _PREV, and drop _PREV once the overlap window
+ * closes. Without it a rotation has an ordering problem — whichever side
+ * updates first, the other rejects every purge until both have moved, and the
+ * outbox burns retry attempts against a healthy endpoint. The runbook's
+ * rotation procedure depends on this code path existing.
  */
 export async function POST(request: Request) {
-  const secret = process.env.REVALIDATE_SECRET;
-  if (!secret || request.headers.get('X-Revalidate-Secret') !== secret) {
+  const presented = request.headers.get('X-Revalidate-Secret');
+  const accepted = [process.env.REVALIDATE_SECRET, process.env.REVALIDATE_SECRET_PREV]
+    .filter(Boolean);
+  if (!accepted.length || !presented || !accepted.includes(presented)) {
     log('warn', request, 'revalidate rejected: bad or missing secret');
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
