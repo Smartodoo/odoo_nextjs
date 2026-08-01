@@ -10,6 +10,7 @@ nine-font list, header/footer variants, button options. An omitted
 combination key means "derive from the bg's contrast at render time".
 """
 
+import copy
 import re
 
 from odoo.exceptions import ValidationError
@@ -79,10 +80,13 @@ def validate_tokens(document):
     for key in TOP_KEYS:
         if key not in document:
             _fail(f'missing {key!r}')
-    if document['schema_version'] != 1:
-        _fail(f"unsupported schema_version {document['schema_version']!r}")
+    version = document['schema_version']
+    if isinstance(version, bool) or version != 1:
+        _fail(f'unsupported schema_version {version!r}')
     if not isinstance(document['palette_name'], str):
         _fail('palette_name must be a string')
+    if len(document['palette_name']) > 64:
+        _fail('palette_name is too long')
 
     colors = document['colors']
     _require_dict(colors, 'colors', COLOR_KEYS)
@@ -132,9 +136,10 @@ def validate_tokens(document):
 
 
 def sanitize_published(document):
-    """Read-side: NEVER raises. Anything invalid renders the default theme,
-    the exact posture of lib/theme.ts - a bad theme must never 500 a page."""
+    """Read-side: NEVER raises. Anything invalid renders a fresh copy of the
+    default theme, the exact posture of lib/theme.ts - a bad theme must never
+    500 a page."""
     try:
         return validate_tokens(document)
     except ValidationError:
-        return DEFAULT_THEME
+        return copy.deepcopy(DEFAULT_THEME)

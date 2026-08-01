@@ -13,12 +13,17 @@ from ..utils import theme_tokens
 
 
 def _valid():
-    """A minimal valid document. Tests mutate COPIES of this."""
+    """A minimal valid document. Tests mutate COPIES of this.
+
+    Deliberately differs from DEFAULT_THEME (o-color-1 and palette_name),
+    so "returned my document" and "fell back to the default" are
+    distinguishable in assertions.
+    """
     return {
         'schema_version': 1,
-        'palette_name': 'default-light-1',
+        'palette_name': 'e2e-fixture',
         'colors': {
-            'o-color-1': '#7ED1ED', 'o-color-2': '#FDE5C1',
+            'o-color-1': '#7ED1EE', 'o-color-2': '#FDE5C1',
             'o-color-3': '#FFFBF6', 'o-color-4': '#FFFFFF',
             'o-color-5': '#384347',
         },
@@ -40,7 +45,7 @@ class TestThemeTokens(TransactionCase):
 
     def test_a_valid_document_round_trips(self):
         cleaned = theme_tokens.validate_tokens(_valid())
-        self.assertEqual(cleaned['colors']['o-color-1'], '#7ED1ED')
+        self.assertEqual(cleaned['colors']['o-color-1'], '#7ED1EE')
         self.assertEqual(cleaned['fonts']['headings'], 'Inter Tight')
 
     def test_default_theme_is_itself_valid(self):
@@ -117,3 +122,24 @@ class TestThemeTokens(TransactionCase):
                          theme_tokens.DEFAULT_THEME)
         doc = _valid()
         self.assertEqual(theme_tokens.sanitize_published(doc), doc)
+
+    def test_schema_version_true_is_not_one(self):
+        # True == 1 in Python; the Zod twin's z.literal(1) rejects it, so
+        # letting it through here would strand the frontend on the default.
+        doc = _valid()
+        doc['schema_version'] = True
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
+    def test_menu_cc_true_is_not_one(self):
+        doc = _valid()
+        doc['layout']['menu_cc'] = True
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
+    def test_sanitize_fallback_is_a_fresh_copy(self):
+        # The first serializer that annotates the fallback dict must not
+        # corrupt the process-wide default for every later request.
+        fallback = theme_tokens.sanitize_published(None)
+        self.assertIsNot(fallback, theme_tokens.DEFAULT_THEME)
+        self.assertEqual(fallback, theme_tokens.DEFAULT_THEME)
