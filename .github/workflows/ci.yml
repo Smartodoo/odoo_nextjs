@@ -149,7 +149,7 @@ jobs:
           python3 odoo/odoo-bin \
             -d ci_e2e --db_host=127.0.0.1 --db_user=odoo --db_password=odoo \
             --addons-path=odoo/addons,odoo-addon --log-level=warn &
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             curl -sf http://127.0.0.1:8069/web/health && break; sleep 2
           done
       - name: Contract check

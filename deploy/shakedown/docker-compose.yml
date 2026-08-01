@@ -1,0 +1,82 @@
+# The RUNBOOK rehearsal harness — a Linux stack shaped like production:
+# Postgres, Redis, PREFORK Odoo (workers=2, proxy_mode), a built Next.js, and
+# the real deploy/nginx.conf.example in front. Exists because the dev machine
+# is macOS, where Odoo's prefork does not serve and nginx/systemd are absent.
+#
+# Run from deploy/shakedown/:
+#   docker compose up -d db redis
+#   docker compose run --rm odoo-init
+#   docker compose up -d odoo
+#   docker compose up -d next
+#   docker compose up -d nginx
+#   bash probes.sh
+#
+# The nginx site config is RENDERED from ../nginx.conf.example by render.sh
+# (hostname substitution only). Re-run render.sh after editing the example.
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: odoo
+      POSTGRES_PASSWORD: odoo
+      # The entrypoint refuses to create a DB named 'odoo'; Odoo creates its
+      # own database, it just needs the role.
+      POSTGRES_DB: postgres
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U odoo']
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+
+  # One-shot: install the addon with demo data, like the dev database.
+  odoo-init:
+    image: odoo:19
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ../../odoo-addon:/mnt/extra-addons:ro
+    command: >
+      odoo --db_host=db --db_user=odoo --db_password=odoo -d shakedown
+      -i website_api --stop-after-init --log-level=warn
+
+  odoo:
+    image: odoo:19
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ../../odoo-addon:/mnt/extra-addons:ro
+      - ./odoo.conf:/etc/odoo/odoo.conf:ro
+      - ../log_config.json:/etc/odoo/log_config.json:ro
+    ports:
+      - '18069:8069'   # direct access for probes that bypass nginx on purpose
+    command: odoo -d shakedown
+
+  next:
+    build:
+      context: ../../nextjs-app
+      dockerfile: ../deploy/shakedown/next.Dockerfile
+    depends_on:
+      - odoo
+      - redis
+    environment:
+      ODOO_API_BASE: http://odoo:8069
+      REDIS_URL: redis://redis:6379
+      REVALIDATE_SECRET: shakedown-revalidate
+      PREVIEW_SECRET: shakedown-preview
+      PSP_SHARED_SECRET: shakedown-settle
+      PSP_DRIVER: fake
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - odoo
+      - next
+    ports:
+      - '8080:80'
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/site.rendered.conf:/etc/nginx/site.conf:ro

@@ -71,31 +71,66 @@ Revalidate rotation procedure:
   `login_throttled`, with `failures = 5` in `website_api_login_attempt`. The
   old per-process dict could never produce that shape — five attempts split
   two ways never reach the cap anywhere.
-- **Why two processes, not `workers = 2`:** Odoo's prefork does not serve
-  requests on the macOS dev machine (HTTP workers fork and churn; the port
-  never answers; unit tests error under worker mode by design —
-  `service/server.py` warns "Unit testing in workers mode could fail"). Two
-  independent processes sharing one database prove the same property — no
-  state visible to one server process and invisible to the other — by a
-  strictly harder test. A real `workers = 4` boot has still never been
-  observed and belongs to the first Linux deploy.
+- **Why the first measurement used two processes, not `workers = 2`:** Odoo's
+  prefork does not serve requests on the macOS dev machine. Two independent
+  processes sharing one database prove the same property by a strictly harder
+  test. **Superseded the same day:** the compose shakedown (below) booted real
+  prefork on Linux and repeated the probe across its two `WorkerHTTP`
+  children — `401 ×4 then 403 login_throttled` (one failure pre-burned),
+  `failures = 5` in the shared table.
 - **Full e2e suite:** 47/47, three consecutive runs. The gate's repeated runs
   also flushed out two real concurrency bugs, both fixed and regression-
   tested: the settle boundary swallowing Postgres retry exceptions
   (`controllers/psp_internal.py`) and the CSRF cookie seed race
   (`lib/api.ts`).
 
+## 5b. Compose shakedown (executed 2026-08-01, `deploy/shakedown/`)
+
+A Linux stack shaped like production — Postgres, Redis, prefork Odoo
+(`workers = 2`, `proxy_mode`), a built Next.js, the real
+`deploy/nginx.conf.example` (hostname-substituted only) in front. Observed:
+
+- `nginx -t` PASSES; every routing rule behaved live: `/`→Next, `/api/v1/*`→
+  Odoo, `/api/health`→Next 200, `/web/health`→Odoo 200,
+  `/web/database/manager`→403, `/api/v1/internal/`→403 for a non-loopback
+  caller (defence-in-depth observed, not assumed).
+- **The `(?!_next)` exclusion is now asserted live** (a gap carried since
+  Slice 4): a `/_next/static/*` chunk served by Next with the right MIME;
+  `/website_blog/static/...` proxied to Odoo.
+- `limit_req` on `/api/v1/auth/`: 12 rapid POSTs → 6 through, 6× 429.
+- **Prefork serves**: two `WorkerHTTP` alive, health 200, throttle shared
+  across them.
+- **The outbox delivered through the real cron**: rename → pending rows →
+  cron POST → purge → new name through nginx in ~15 s, zero test scaffolding.
+- **Request-id correlation end-to-end**: an Odoo business log line carried
+  the nginx-minted id. Note werkzeug ACCESS lines always show `-` — they are
+  emitted after the request unbinds; correlate on in-dispatch lines.
+- **Finding: `log_format` is not an Odoo 19 option.** It is stored unparsed
+  and ignored. The prod config now ships `log_config = /etc/odoo/
+  log_config.json` (dictConfig; formatter `defaults` keep pre-addon lines
+  alive). The original instruction would have shipped silently.
+- **Finding: the throttle probe's hardcoded Origin made it vacuous** against
+  any database whose allowlist differs — six attempts read as throttled while
+  the counter stayed at zero. `ORIGIN=` is a parameter now.
+
 ## 6. What is NOT verified — read before first deploy
 
-- **Nginx config**: `nginx -t` has never run against
-  `deploy/nginx.conf.example`; nginx is not installed on the dev machine.
-- **systemd units**: never loaded; validate with
-  `systemd-analyze verify deploy/systemd/*.service` before first boot.
-- **CI workflow**: never executed; the YAML parses and nothing more is known.
-  Pin the Odoo checkout to a SHA during the shakedown PR.
-- **`workers >= 2` on Linux**: reasoned about and probed cross-process, never
-  booted (see §5).
-- **This deploy sequence**: never rehearsed end-to-end. The spec's "rehearsed
-  once" criterion is explicitly UNMET — there is no second host, no Nginx and
-  no systemd in the development environment. Whoever deploys first is the
-  rehearsal; budget for it.
+Updated after the compose shakedown (§5b). Now verified: `nginx -t` plus live
+routing behaviour of every location block; `systemd-analyze verify` on both
+units (in a container, with host binaries stubbed); `actionlint` clean on the
+CI workflow; a real Linux `workers = 2` boot with the throttle, the outbox
+cron, and request-id correlation all observed through the stack.
+
+Still NOT verified:
+
+- **CI has never executed on a real runner** — actionlint proves syntax, not
+  behaviour. Pin the Odoo checkout to a SHA during the shakedown PR.
+- **The systemd units have never supervised a real boot** — `verify` is
+  static; restart behaviour, `MemoryMax` pressure and `ProtectSystem=strict`
+  interactions are unobserved.
+- **TLS, real DNS and a WAN client** — the shakedown speaks plain HTTP on
+  localhost.
+- **A production-sized `-u` migration window** — measure on a database copy
+  before promising a window length.
+- **`workers = 4` under real load** — the shakedown proves correctness at
+  `workers = 2`, not capacity.

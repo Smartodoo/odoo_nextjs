@@ -2,7 +2,14 @@
 #
 # Prove the per-account login throttle is SHARED between Odoo processes.
 #
-# Usage: throttle-probe.sh [base_url ...]      (default: two local processes)
+# Usage: [ORIGIN=<allowed origin>] throttle-probe.sh [base_url ...]
+#        (defaults: two local processes; ORIGIN=http://127.0.0.1:3100)
+#
+# ORIGIN must be a value in website_api.allowed_origins for the TARGET
+# database, or every attempt 403s as origin_rejected before the throttle ever
+# runs and the probe is vacuous. Found live during the compose shakedown:
+# the hardcoded dev Origin made six attempts read as "throttled" while the
+# counter stayed at zero.
 #
 # Attempts are spread round-robin across the given bases. With the pre-Slice-5b
 # module-level dict each process kept its own counter, so five attempts split
@@ -20,6 +27,7 @@ BASES=("$@")
 [ ${#BASES[@]} -gt 0 ] || BASES=("http://127.0.0.1:8069" "http://127.0.0.1:8070")
 
 LOGIN="throttle-probe@example.com"
+ORIGIN="${ORIGIN:-http://127.0.0.1:3100}"
 TMPDIR_=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_"' EXIT
 
@@ -39,7 +47,7 @@ for n in $(seq 0 5); do
     -b "${JARS[$i]}" -X POST "${BASES[$i]}/api/v1/auth/login" \
     -H 'Content-Type: application/json' \
     -H "X-CSRF-Token: ${TOKENS[$i]}" \
-    -H 'Origin: http://127.0.0.1:3100' \
+    -H "Origin: $ORIGIN" \
     -d "{\"login\":\"$LOGIN\",\"password\":\"wrong\"}")
   printf 'attempt %d -> %s (%s)\n' "$((n+1))" "$code" "${BASES[$i]}"
 done

@@ -55,11 +55,16 @@ limit_time_real = 120
 limit_time_real_cron = -1
 
 ; ---- Logging ----
-; request_id comes from utils/logging.py's filter, which is total: it writes
-; '-' outside a request, so cron and startup lines still format.
+; `log_format` DOES NOT EXIST in Odoo 19 — the option is silently stored
+; unparsed and ignored (found by the compose shakedown, not by review). The
+; supported mechanism is `log_config`: a logging.dictConfig JSON. Ship
+; deploy/log_config.json to /etc/odoo/. Its formatter carries
+; defaults={"request_id": "-"} because startup and module-load lines log
+; BEFORE the addon's filter exists; without the default they would all error.
+; request_id itself comes from utils/logging.py's filter once the addon loads.
 log_level = info
 log_handler = :INFO
-log_format = %(asctime)s %(levelname)s %(dbname)s %(name)s [%(request_id)s] %(message)s
+log_config = /etc/odoo/log_config.json
 log_db = False
 
 addons_path = /srv/website_api,/opt/odoo/server/addons
