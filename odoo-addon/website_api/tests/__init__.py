@@ -22,3 +22,4 @@ from . import test_media
 from . import test_blog
 from . import test_events
 from . import test_newsletter
+from . import test_portal

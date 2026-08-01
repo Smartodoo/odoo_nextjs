@@ -11,4 +11,5 @@ from . import checkout
 from . import partner
 from . import hmac_guard
 from . import blocks
+from . import portal
 from . import auth_guard
