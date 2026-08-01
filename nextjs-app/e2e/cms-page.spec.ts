@@ -3,6 +3,7 @@ import {
   authenticatedOdoo,
   createPage,
   deletePagesBySlug,
+  drainRevalidationOutbox,
   getConfigParam,
   pageContent,
   setConfigParam,
@@ -60,6 +61,9 @@ test.beforeAll(async () => {
     is_published: true,
     published_json: pageContent([{ type: 'hero', props: { title: 'Cache Version One' } }]),
   });
+  // These creates queued page/sitemap purges in the outbox. Deliver them now
+  // rather than racing the one-minute cron the drain normally runs on.
+  await drainRevalidationOutbox(odoo);
 });
 
 test.afterAll(async () => {
@@ -86,6 +90,7 @@ test('renders unknown block types as nothing instead of crashing', async ({ page
       { type: 'not_a_real_block_type', props: { whatever: true } },
     ]),
   });
+  await drainRevalidationOutbox(odoo);
   await expect(async () => {
     await page.goto(`/${PUBLISHED_SLUG}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Still Fine' })).toBeVisible();
@@ -104,9 +109,11 @@ test('propagates an Odoo edit to the rendered page via revalidation', async ({ p
   await writePage(odoo, publishedPageId, {
     published_json: pageContent([{ type: 'hero', props: { title: 'Updated In Odoo' } }]),
   });
+  await drainRevalidationOutbox(odoo);
 
-  // The post-commit hook POSTs to /api/revalidate, which calls revalidateTag.
-  // Poll rather than sleep: the webhook is asynchronous by design.
+  // The drain POSTs to /api/revalidate, which calls revalidateTag. Still poll
+  // rather than assert once: delivery is synchronous now, but Next rebuilding
+  // the entry is not.
   await expect(async () => {
     await page.goto(`/${PUBLISHED_SLUG}`, { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: 'Updated In Odoo' })).toBeVisible();

@@ -500,3 +500,21 @@ export async function createConfirmedOrder(
   await callKw(context, ORDER_MODEL, 'action_confirm', [[orderId]]);
   return orderId;
 }
+
+/**
+ * Drain the revalidation outbox NOW instead of waiting for its cron.
+ *
+ * Since Slice 5b a cache purge is a row in website_api.revalidation_outbox,
+ * committed with the change and POSTed by an ir.cron that runs every minute.
+ * That is deliberate — it is what makes a purge survive a crash — but it means
+ * a spec that writes through Odoo and immediately re-reads the page is racing
+ * a 60-second timer it cannot see. Three specs failed exactly that way when
+ * the outbox landed.
+ *
+ * Calling drain() is better than lengthening the timeout: it is deterministic,
+ * it does not add a minute to the suite, and it exercises the real delivery
+ * path rather than a sleep.
+ */
+export async function drainRevalidationOutbox(context: APIRequestContext) {
+  await callKw(context, 'website_api.revalidation_outbox', 'drain', []);
+}

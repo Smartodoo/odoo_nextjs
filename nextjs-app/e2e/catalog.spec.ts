@@ -4,6 +4,7 @@ import {
   createProduct,
   deleteProductsByName,
   deleteRedirectsMatching,
+  drainRevalidationOutbox,
   getConfigParam,
   setConfigParam,
   writeProduct,
@@ -37,6 +38,9 @@ test.beforeAll(async () => {
     description_sale: 'A very testable widget.',
     seo_name: 'e2e-catalog-widget',
   });
+  // The create queued a sitemap/product-list purge in the outbox. Deliver it
+  // now rather than racing the one-minute cron the drain normally runs on.
+  await drainRevalidationOutbox(odoo);
 });
 
 test.afterAll(async () => {
@@ -103,6 +107,7 @@ test('publishes a sitemap and a robots policy', async ({ request }) => {
 
 test('301s an old slug after it is renamed in Odoo', async ({ page }) => {
   await writeProduct(odoo, productId, { seo_name: 'e2e-catalog-widget-renamed' });
+  await drainRevalidationOutbox(odoo);
 
   await expect(async () => {
     const response = await page.goto(`/shop/e2e-catalog-widget-${productId}`);
