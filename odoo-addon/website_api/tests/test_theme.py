@@ -209,3 +209,80 @@ class TestThemeModel(RevalidationProbe, TransactionCase):
     def test_preset_names_are_odoo_palette_names(self):
         names = set(self.env['website_api.theme_preset'].search([]).mapped('name'))
         self.assertIn('default-light-1', names)
+
+
+from .test_content_common import ContentCase  # noqa: E402
+
+
+@tagged('post_install', '-at_install')
+class TestThemeApi(ContentCase):
+    """HTTP layer. ContentCase brings the editor + portal fixture users and
+    the api_json helper with CSRF seeding."""
+
+    def _current_website_theme(self):
+        website = self.env['website'].get_current_website()
+        return self.env['website_api.theme'].search(
+            [('website_id', '=', website.id)], limit=1)
+
+    def test_public_get_returns_default_when_no_record(self):
+        self._current_website_theme().unlink()
+        data = self.url_open('/api/v1/theme').json()['data']
+        self.assertEqual(data['tokens']['palette_name'], 'default-light-1')
+        self.assertEqual(data['version'], 0)
+
+    def test_public_get_returns_published_not_draft(self):
+        from ..utils import theme_tokens
+        website = self.env['website'].get_current_website()
+        self._current_website_theme().unlink()
+        draft = dict(theme_tokens.DEFAULT_THEME, palette_name='draft-only')
+        draft['colors'] = dict(draft['colors'], **{'o-color-1': '#111111'})
+        self.env['website_api.theme'].create({
+            'website_id': website.id, 'draft_json': draft})
+        data = self.url_open('/api/v1/theme').json()['data']
+        # Nothing published yet -> the default, never the draft.
+        self.assertEqual(data['tokens']['palette_name'], 'default-light-1')
+
+    def test_public_get_is_cacheable(self):
+        # ISR consumes this; a no-store here would silently disable the
+        # entire theme cache. Pin the ABSENCE of the header.
+        response = self.url_open('/api/v1/theme')
+        self.assertNotIn('no-store',
+                         response.headers.get('Cache-Control', ''))
+
+    def test_composer_get_requires_editor(self):
+        # Non-vacuous denial: assert the CODE, not just a status that a
+        # missing cookie could also produce.
+        response = self.url_open('/api/v1/composer/theme')
+        self.assertEqual(response.status_code, 401)
+        self.login('content-portal@example.com', 'portal123456')
+        response = self.url_open('/api/v1/composer/theme')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json()['error']['code'], 'forbidden')
+
+    def test_composer_roundtrip_draft_publish(self):
+        from ..utils import theme_tokens
+        self.login('editor@example.com', 'editor123456')
+        payload = dict(theme_tokens.DEFAULT_THEME)
+        payload['colors'] = dict(payload['colors'], **{'o-color-1': '#123456'})
+        put = self.api_json('/api/v1/composer/theme', {'tokens': payload},
+                            method='PUT')
+        self.assertEqual(put.status_code, 200, put.text)
+
+        got = self.url_open('/api/v1/composer/theme').json()['data']
+        self.assertEqual(got['draft']['colors']['o-color-1'], '#123456')
+        self.assertGreaterEqual(len(got['presets']), 10)
+
+        publish = self.api_json('/api/v1/composer/theme/publish', {})
+        self.assertEqual(publish.status_code, 200, publish.text)
+        public = self.url_open('/api/v1/theme').json()['data']
+        self.assertEqual(public['tokens']['colors']['o-color-1'], '#123456')
+
+    def test_put_rejects_invalid_tokens_with_422(self):
+        from ..utils import theme_tokens
+        self.login('editor@example.com', 'editor123456')
+        payload = dict(theme_tokens.DEFAULT_THEME)
+        payload['fonts'] = {'body': 'Papyrus', 'headings': 'Inter'}
+        response = self.api_json('/api/v1/composer/theme',
+                                 {'tokens': payload}, method='PUT')
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()['error']['code'], 'unprocessable')

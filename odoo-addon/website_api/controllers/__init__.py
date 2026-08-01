@@ -12,3 +12,4 @@ from . import auth
 from . import checkout
 from . import psp_internal
 from . import portal
+from . import theme
