@@ -24,6 +24,9 @@ import hmac
 import json
 import time
 
+from unittest.mock import patch
+
+from odoo.tests import TransactionCase, tagged
 from odoo.tools import mute_logger
 
 from .common import CheckoutCommon
@@ -271,3 +274,37 @@ class TestSettle(CheckoutCommon):
             order.invalidate_recordset()
             self.assertEqual(order.state, 'draft',
                              "%s confirmed the order - only settle may do that" % path)
+
+
+@tagged('post_install', '-at_install')
+class TestSettleConcurrencyPassthrough(TransactionCase):
+    """Postgres conflicts must ESCAPE the settle boundary so Odoo retries them.
+
+    The guard's PG_RETRY_EXCEPTIONS re-raise (utils/auth_guard.py) was added
+    after a payment settle 500'd on a conflict Odoo would have resolved on
+    retry - but /internal/psp/settle deliberately does not use @api_endpoint,
+    and its hand-rolled boundary never got the same fix. Found AGAIN in Slice
+    5b: the outbox cron raised concurrent write pressure and the e2e suite
+    started failing a different checkout test per run, with `could not
+    serialize access due to concurrent update` against payment_transaction in
+    the log and `unhandled error in settle` right above the 500.
+    """
+
+    def test_serialization_failure_escapes_the_settle_boundary(self):
+        from psycopg2 import errors as pg_errors
+
+        from ..controllers import psp_internal
+        from ..utils import hmac_guard
+
+        controller = psp_internal.PspInternalController()
+        exc = pg_errors.SerializationFailure('could not serialize access')
+
+        with patch.object(psp_internal, 'apply_request_context', lambda: None), \
+                patch.object(hmac_guard, 'verify_settle_signature',
+                             side_effect=exc), \
+                patch.object(psp_internal, 'verify_settle_signature',
+                             side_effect=exc):
+            # Enveloping this into a 500 consumes the retry: retrying() sits a
+            # frame above the controller and only sees what escapes.
+            with self.assertRaises(pg_errors.SerializationFailure):
+                controller.settle()

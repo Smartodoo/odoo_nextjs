@@ -16,6 +16,7 @@ import logging
 from odoo import http
 from odoo.http import request
 
+from ..utils.auth_guard import PG_RETRY_EXCEPTIONS
 from ..utils.context import apply_request_context
 from ..utils.hmac_guard import verify_settle_signature
 from ..utils.response import ApiError, error, map_exception, success
@@ -42,6 +43,16 @@ class PspInternalController(http.Controller):
             response = self._settle(payload, raw)
             request.env.cr.flush()
             return response
+        except PG_RETRY_EXCEPTIONS:
+            # NOT enveloped, same rule as @api_endpoint (utils/auth_guard.py):
+            # Odoo retries exactly these three, and retrying() sits one frame
+            # above this controller, so it only ever sees what escapes.
+            # Wrapping one in a 500 consumes a conflict that would have
+            # succeeded on retry. This hand-rolled boundary MISSED the rule
+            # when the guard gained it; Slice 5b's every-minute cron raised the
+            # concurrent write pressure until a settle 502'd on
+            # `could not serialize access` against payment_transaction.
+            raise
         except Exception as exc:  # noqa: BLE001 - deliberate boundary
             status, code, message = map_exception(exc)
             # An ApiError >= 500 (the fail-closed 503) is a DELIBERATE refusal

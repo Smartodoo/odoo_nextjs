@@ -18,6 +18,17 @@ from ..utils import revalidate
 @tagged('post_install', '-at_install')
 class TestRevalidationOutbox(TransactionCase):
 
+    def setUp(self):
+        super().setUp()
+        # The table is SHARED runtime state, not a fixture: an e2e run whose
+        # frontend has already exited leaves pending rows behind, and that is
+        # normal operation, not corruption. Start each test from empty (inside
+        # the test transaction, so the rollback restores whatever was there)
+        # rather than asserting over rows this test never created. Found red:
+        # the suite failed only when run AFTER Playwright.
+        self.env['website_api.revalidation_outbox'].search(
+            [('state', '=', 'pending')]).unlink()
+
     @property
     def outbox(self):
         return self.env['website_api.revalidation_outbox']
@@ -72,6 +83,12 @@ class TestRevalidationOutbox(TransactionCase):
 class TestRegisterRevalidateEnqueues(TransactionCase):
     """_register_revalidate is now a thin front door onto the outbox."""
 
+    def setUp(self):
+        super().setUp()
+        # See TestRevalidationOutbox.setUp - leftover pending rows are normal.
+        self.env['website_api.revalidation_outbox'].search(
+            [('state', '=', 'pending')]).unlink()
+
     @property
     def outbox(self):
         return self.env['website_api.revalidation_outbox']
@@ -120,6 +137,12 @@ class TestOutboxDrain(TransactionCase):
         icp = cls.env['ir.config_parameter'].sudo()
         icp.set_param('website_api.revalidate_url', 'http://127.0.0.1:3100/api/revalidate')
         icp.set_param('website_api.revalidate_secret', 'test-secret')
+
+    def setUp(self):
+        super().setUp()
+        # See TestRevalidationOutbox.setUp - leftover pending rows are normal.
+        self.env['website_api.revalidation_outbox'].search(
+            [('state', '=', 'pending')]).unlink()
 
     @property
     def outbox(self):
@@ -224,6 +247,12 @@ class TestOutboxTransport(TransactionCase):
     expects {"tags": [...]} - so losing this coverage in the move would have
     been silent until a deploy.
     """
+
+    def setUp(self):
+        super().setUp()
+        # See TestRevalidationOutbox.setUp - leftover pending rows are normal.
+        self.env['website_api.revalidation_outbox'].search(
+            [('state', '=', 'pending')]).unlink()
 
     @property
     def outbox(self):
