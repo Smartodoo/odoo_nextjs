@@ -1,33 +1,36 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-  /* One accent, used sparingly: feature tiles, quote marks, the highlighted
-     plan and the ambient gradients behind the hero, stat band and CTA. */
-  --brand: #714b67;
-}
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-brand: var(--brand);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-brand: var(--o-color-1);
+  --color-surface: var(--o-cc2-bg);
+  --color-oncc1: var(--o-cc1-text);
+  --font-sans: var(--theme-font-body);
+  --font-heading: var(--theme-font-headings);
+  --radius-theme: var(--theme-radius);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-    --brand: #d2a7c4;
-  }
+:root {
+  /* The theme owns the palette now: <html> carries the --o-* variables the
+     layout emits, and these bridge them into the names older components use.
+     No prefers-color-scheme override — dark palettes come from picking a
+     dark preset, which is Odoo's model too. */
+  --background: var(--o-cc1-bg, #ffffff);
+  --foreground: var(--o-cc1-text, #171717);
+  /* One accent, used sparingly: feature tiles, quote marks, the highlighted
+     plan and the ambient gradients behind the hero, stat band and CTA. */
+  --brand: var(--o-color-1, #714b67);
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--theme-font-body, system-ui, sans-serif);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--theme-font-headings, inherit);
 }
 
 /* --------------------------------------------------------------------------
@@ -55,7 +58,7 @@ body {
   margin: 1rem 0;
 }
 .prose-basic code {
-  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-family: ui-monospace, monospace;
   font-size: 0.9em;
 }
 .prose-basic img { max-width: 100%; height: auto; border-radius: 0.75rem; }

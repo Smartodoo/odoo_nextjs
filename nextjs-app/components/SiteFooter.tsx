@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import type { ThemeTokens } from '@/lib/theme';
+
 const COLUMNS = [
   { heading: 'Store', links: [['Shop', '/shop'], ['Cart', '/cart']] },
   { heading: 'Discover', links: [['Blog', '/blog'], ['Events', '/events']] },
@@ -9,18 +11,67 @@ const COLUMNS = [
   { heading: 'Account', links: [['Sign in', '/login'], ['Your orders', '/account/orders']] },
 ] as const;
 
+const FLAT_LINKS: readonly (readonly [string, string])[] =
+  COLUMNS.flatMap((column): readonly (readonly [string, string])[] => column.links);
+
 /**
+ * The three footer variants (spec: Odoo's descriptive / centered / minimal
+ * footer templates), styled from the theme's footer colour combination.
+ *
  * Global chrome, so every <Link> carries prefetch={false}: a layout link sits
  * in the viewport of EVERY page, and its RSC prefetch never settles — which
  * hangs any spec waiting on `networkidle`.
  */
-export default function SiteFooter() {
+export default function SiteFooter({ tokens }: { tokens: ThemeTokens }) {
+  const cc = tokens.layout.footer_cc;
+  const style = {
+    backgroundColor: `var(--o-cc${cc}-bg)`,
+    color: `var(--o-cc${cc}-text)`,
+  } as React.CSSProperties;
+  const variant = tokens.layout.footer;
+  const copyright = `© ${new Date().getFullYear()} Shop. Powered by Odoo and Next.js.`;
+
+  if (variant === 'centered') {
+    return (
+      <footer className="mt-auto border-t border-black/10 py-12" style={style} data-testid="site-footer" data-variant="centered">
+        <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-4 text-center sm:px-6 lg:px-8">
+          <p className="text-lg font-semibold tracking-tight">Shop</p>
+          <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            {FLAT_LINKS.map(([label, href]) => (
+              <Link key={href} href={href} prefetch={false}
+                className="text-sm opacity-80 transition hover:opacity-100">
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <p className="text-xs opacity-70">{copyright}</p>
+        </div>
+      </footer>
+    );
+  }
+  if (variant === 'minimal') {
+    return (
+      <footer className="mt-auto border-t border-black/10 py-6" style={style} data-testid="site-footer" data-variant="minimal">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 sm:flex-row sm:px-6 lg:px-8">
+          <p className="text-xs opacity-70">{copyright}</p>
+          <nav className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {FLAT_LINKS.map(([label, href]) => (
+              <Link key={href} href={href} prefetch={false}
+                className="text-xs opacity-80 transition hover:opacity-100">
+                {label}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </footer>
+    );
+  }
   return (
-    <footer className="mt-auto border-t border-neutral-200 py-14 dark:border-neutral-800">
+    <footer className="mt-auto border-t border-black/10 py-14" style={style} data-testid="site-footer" data-variant="descriptive">
       <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-4 sm:grid-cols-4 sm:px-6 lg:px-8">
         <div className="col-span-2 sm:col-span-1">
           <p className="text-lg font-semibold tracking-tight">Shop</p>
-          <p className="mt-2 max-w-xs text-sm text-neutral-500 dark:text-neutral-400">
+          <p className="mt-2 max-w-xs text-sm opacity-70">
             Catalog, checkout and content on one stack — Odoo as the engine,
             Next.js on top.
           </p>
@@ -34,7 +85,7 @@ export default function SiteFooter() {
                   <Link
                     href={href}
                     prefetch={false}
-                    className="text-sm text-neutral-600 transition hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+                    className="text-sm opacity-80 transition hover:opacity-100"
                   >
                     {label}
                   </Link>
@@ -44,8 +95,8 @@ export default function SiteFooter() {
           </div>
         ))}
       </div>
-      <div className="mx-auto mt-12 max-w-7xl border-t border-neutral-200 px-4 pt-6 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400 sm:px-6 lg:px-8">
-        © {new Date().getFullYear()} Shop. Powered by Odoo and Next.js.
+      <div className="mx-auto mt-12 max-w-7xl border-t border-black/10 px-4 pt-6 text-xs opacity-70 sm:px-6 lg:px-8">
+        {copyright}
       </div>
     </footer>
   );
