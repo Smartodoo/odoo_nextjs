@@ -236,7 +236,7 @@ export async function resolveXmlId(
  * without that the stock.move rows keep a reference to our products and the
  * product unlink further down the teardown is refused.
  */
-async function unlinkOrders(context: APIRequestContext, orderIds: number[]) {
+export async function unlinkOrders(context: APIRequestContext, orderIds: number[]) {
   if (!orderIds.length) return;
   await callKw(context, ORDER_MODEL, 'write', [orderIds, { locked: false }]);
   const live = await callKw<number[]>(
@@ -475,4 +475,28 @@ export async function deletePartnersWithoutUser(context: APIRequestContext, emai
     { context: { active_test: false } },
   );
   if (ids.length) await callKw(context, PARTNER_MODEL, 'unlink', [ids]);
+}
+
+/** The res.partner behind a res.users id — orders belong to the partner. */
+export async function partnerIdOf(context: APIRequestContext, userId: number): Promise<number> {
+  const [user] = await callKw<{ partner_id: [number, string] }[]>(
+    context, USER_MODEL, 'read', [[userId], ['partner_id']]);
+  return user.partner_id[0];
+}
+
+/**
+ * A confirmed order for `partnerId`. Tear it down with `unlinkOrders`, which
+ * already knows the unlock → cancel → unlink dance and the stock cascade.
+ */
+export async function createConfirmedOrder(
+  context: APIRequestContext,
+  partnerId: number,
+  productId: number,
+): Promise<number> {
+  const orderId = await callKw<number>(context, ORDER_MODEL, 'create', [{
+    partner_id: partnerId,
+    order_line: [[0, 0, { product_id: productId, product_uom_qty: 2 }]],
+  }]);
+  await callKw(context, ORDER_MODEL, 'action_confirm', [[orderId]]);
+  return orderId;
 }

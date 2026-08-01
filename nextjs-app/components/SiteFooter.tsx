@@ -6,7 +6,7 @@ const COLUMNS = [
   // No /checkout link: it is force-dynamic and per-customer, so from every
   // page in the site it lands the visitor on an empty-cart flow. Checkout is
   // reached FROM the cart, which is linked above.
-  { heading: 'Account', links: [['Sign in', '/login']] },
+  { heading: 'Account', links: [['Sign in', '/login'], ['Your orders', '/account/orders']] },
 ] as const;
 
 /**
