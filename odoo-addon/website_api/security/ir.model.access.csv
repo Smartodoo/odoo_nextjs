@@ -5,3 +5,4 @@ access_block_page_public,block.page.public,model_website_api_block_page,,1,0,0,0
 access_redirect_admin,redirect.admin,model_website_api_redirect,base.group_system,1,1,1,1
 access_redirect_public,redirect.public,model_website_api_redirect,,1,0,0,0
 access_website_api_psp_event_system,website_api.psp_event system,model_website_api_psp_event,base.group_system,1,1,1,0
+access_website_api_revalidation_outbox_system,website_api.revalidation_outbox system,model_website_api_revalidation_outbox,base.group_system,1,1,1,1

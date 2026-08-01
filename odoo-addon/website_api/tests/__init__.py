@@ -23,3 +23,4 @@ from . import test_blog
 from . import test_events
 from . import test_newsletter
 from . import test_portal
+from . import test_outbox
