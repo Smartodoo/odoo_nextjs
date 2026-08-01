@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 
+import { log } from '@/lib/log';
 import { settle } from '@/lib/odooSettle';
 import { psp } from '@/lib/psp';
 
@@ -22,6 +23,10 @@ export async function POST(request: Request): Promise<NextResponse> {
   const event = psp().parseWebhook(rawBody, signature);
   if (!event) {
     // 400, and nothing else happens. A forged event must not reach Odoo.
+    // The REASON only - never the payload or the signature. A rejected webhook
+    // is exactly the case where the body is most likely to be hostile, and a
+    // log file is read by more people than the request path is.
+    log('warn', request, 'psp webhook rejected: bad signature');
     return NextResponse.json({ error: 'bad_signature' }, { status: 400, headers: NO_STORE });
   }
 
@@ -36,7 +41,9 @@ export async function POST(request: Request): Promise<NextResponse> {
     // settled:false — the retry loop self-terminates. Harmless-but-useless
     // retries are the price of never acking a mismatched capture; the mismatch
     // itself is Slice 5 reconciliation material.
+    log('error', request, 'psp webhook settle failed', { event_id: event.id });
     return NextResponse.json({ error: 'settle_failed' }, { status: 502, headers: NO_STORE });
   }
+  log('info', request, 'psp webhook settled', { event_id: event.id });
   return NextResponse.json({ received: true }, { headers: NO_STORE });
 }

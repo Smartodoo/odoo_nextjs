@@ -12,4 +12,5 @@ from . import partner
 from . import hmac_guard
 from . import blocks
 from . import portal
+from . import logging as _logging
 from . import auth_guard

@@ -2,6 +2,11 @@ from . import models
 from . import controllers
 from . import utils
 
+# At module scope on purpose: post_init_hook only fires on install
+# (odoo/modules/loading.py:227-230), so a worker booting an already-installed
+# database would otherwise log without the correlation id.
+utils.logging.install()
+
 
 def post_init_hook(env):
     """Create the accounting plumbing the seeded stripe_api provider needs.

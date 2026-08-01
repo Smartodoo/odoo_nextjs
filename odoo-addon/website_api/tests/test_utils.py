@@ -1,4 +1,5 @@
 import json
+import logging
 from unittest.mock import patch
 
 from psycopg2 import IntegrityError, errors
@@ -244,3 +245,36 @@ class TestConcurrencyRetryPassthrough(TransactionCase):
         # this decorator's entire purpose -- would be gone.
         self.assertEqual(self._wrapped(ValidationError('bad input')),
                          (422, 'unprocessable'))
+
+
+@tagged('post_install', '-at_install')
+class TestRequestIdLogging(TransactionCase):
+
+    def test_the_filter_injects_a_placeholder_outside_a_request(self):
+        # Cron and shell code log through the same handlers. If the filter
+        # raises or omits the attribute there, the formatter dies with a
+        # KeyError and takes the log line with it - which is how a logging
+        # change turns into a silent outage.
+        from ..utils.logging import RequestIdFilter
+        record = logging.LogRecord('x', logging.INFO, __file__, 1, 'msg', (), None)
+        self.assertTrue(RequestIdFilter().filter(record))
+        self.assertEqual(record.request_id, '-')
+
+    def test_a_forged_id_cannot_inject_a_second_log_line(self):
+        # The id arrives in a header, so it is attacker-controlled. A newline
+        # in a log line is how one request fabricates a plausible second entry.
+        from ..utils.logging import sanitize
+        self.assertEqual(sanitize('abc-123\nERROR fake line'), 'abc-123ERRORfakeline')
+        self.assertEqual(sanitize(''), '-')
+        self.assertEqual(sanitize(None), '-')
+        self.assertEqual(len(sanitize('x' * 500)), 64)
+
+    def test_installing_twice_does_not_stack_filters(self):
+        # dev_mode reloads the addon on every edit. Stacking a filter per
+        # reload would quietly turn one log line into N.
+        from ..utils.logging import RequestIdFilter, install
+        install()
+        install()
+        for handler in logging.getLogger().handlers:
+            attached = [f for f in handler.filters if isinstance(f, RequestIdFilter)]
+            self.assertLessEqual(len(attached), 1)
