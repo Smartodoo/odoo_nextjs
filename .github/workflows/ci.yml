@@ -1,0 +1,160 @@
+# UNVALIDATED: no runner and no actionlint on the development machine — this
+# workflow has never executed. Expect a shakedown PR to debug it.
+#
+# Layout: path-filtered jobs so a docs-only change does not spend an Odoo
+# checkout, plus an e2e job that needs both sides.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      odoo: ${{ steps.filter.outputs.odoo }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            odoo:
+              - 'odoo-addon/**'
+            frontend:
+              - 'nextjs-app/**'
+
+  odoo:
+    needs: changes
+    if: needs.changes.outputs.odoo == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      # The addon is useless without Odoo 19 Community. Pin the ref: `19.0`
+      # moves daily, and a CI that breaks because upstream moved is
+      # indistinguishable from a CI that breaks because we did.
+      - uses: actions/checkout@v4
+        with:
+          repository: odoo/odoo
+          ref: '19.0'   # TODO first shakedown: replace with a pinned commit SHA
+          path: odoo
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Odoo dependencies
+        run: |
+          sudo apt-get update
+          # wkhtmltopdf: the two portal PDF tests force a real render
+          # (force_report_rendering) instead of accepting Odoo's silent HTML
+          # fallback under test_enable; without the binary they fail LOUDLY,
+          # which is the designed behaviour.
+          sudo apt-get install -y --no-install-recommends wkhtmltopdf
+          pip install -r odoo/requirements.txt
+      - name: Run the addon suite
+        # --test-enable needs the server stopped, which is naturally true here:
+        # this command IS the only server, and it exits when the tests do.
+        run: |
+          python3 odoo/odoo-bin \
+            -d ci_odoo --db_host=127.0.0.1 --db_user=odoo --db_password=odoo \
+            --addons-path=odoo/addons,odoo-addon \
+            -i website_api --test-enable --test-tags /website_api \
+            --stop-after-init --log-level=warn
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: nextjs-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: nextjs-app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm run lint
+      # The build prerenders public pages from Odoo; CI has no Odoo at this
+      # point, so build failures against a dead 8069 are expected for ISR
+      # pages. The e2e job below does the full build with Odoo up. Here we
+      # only typecheck and lint — the cheap fast feedback.
+
+  e2e:
+    needs: [changes, odoo, frontend]
+    # Either side changing invalidates the CONTRACT between them, so e2e runs
+    # for both; always() lets it run when one upstream job was skipped by the
+    # path filter.
+    if: >-
+      always() && !failure() && !cancelled() &&
+      (needs.changes.outputs.odoo == 'true' || needs.changes.outputs.frontend == 'true')
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: odoo
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: odoo/odoo
+          ref: '19.0'   # TODO first shakedown: pin to the same SHA as above
+          path: odoo
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: nextjs-app/package-lock.json
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends wkhtmltopdf
+          pip install -r odoo/requirements.txt
+          cd nextjs-app && npm ci && npx playwright install --with-deps chromium
+      - name: Initialise the database (demo data, like the dev machine)
+        run: |
+          python3 odoo/odoo-bin \
+            -d ci_e2e --db_host=127.0.0.1 --db_user=odoo --db_password=odoo \
+            --addons-path=odoo/addons,odoo-addon \
+            -i website_api --stop-after-init --log-level=warn
+          python3 odoo-addon/website_api/tools/load_chart_of_accounts.py || true
+      - name: Start Odoo
+        run: |
+          python3 odoo/odoo-bin \
+            -d ci_e2e --db_host=127.0.0.1 --db_user=odoo --db_password=odoo \
+            --addons-path=odoo/addons,odoo-addon --log-level=warn &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8069/web/health && break; sleep 2
+          done
+      - name: Contract check
+        working-directory: nextjs-app
+        run: npm run check:contract
+      - name: e2e
+        working-directory: nextjs-app
+        run: npm run test:e2e
