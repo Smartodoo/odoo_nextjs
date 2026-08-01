@@ -86,7 +86,7 @@ export default function LoginIsland() {
                  className="mt-1 w-full rounded border px-3 py-2" data-testid="totp-input" />
         </label>
         <button type="submit" disabled={!ready || busy}
-                className="rounded bg-black px-4 py-2 text-white" data-testid="totp-submit">
+                className="btn-theme-primary px-4 py-2" data-testid="totp-submit">
           Verify
         </button>
         {error ? <p className="text-red-700" data-testid="login-error">{error}</p> : null}
@@ -114,7 +114,7 @@ export default function LoginIsland() {
                className="mt-1 w-full rounded border px-3 py-2" data-testid="password-input" />
       </label>
       <button type="submit" disabled={!ready || busy}
-              className="rounded bg-black px-4 py-2 text-white" data-testid="login-submit">
+              className="btn-theme-primary px-4 py-2" data-testid="login-submit">
         Sign in
       </button>
       {error ? <p className="text-red-700" data-testid="login-error">{error}</p> : null}

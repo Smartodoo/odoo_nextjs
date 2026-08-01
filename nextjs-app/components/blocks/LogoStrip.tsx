@@ -7,10 +7,13 @@ import type { BlockProps } from '@/lib/blocks';
  */
 export default function LogoStrip(props: BlockProps<'logo_strip'>) {
   return (
-    <section className="border-b border-neutral-200 bg-neutral-50/60 py-12 dark:border-neutral-800 dark:bg-neutral-900/30">
+    <section
+      className="border-b border-neutral-200 py-12"
+      style={{ backgroundColor: 'var(--o-cc2-bg)', color: 'var(--o-cc2-text)' }}
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {props.title && (
-          <p className="mb-8 text-center text-xs font-semibold uppercase tracking-[0.2em] text-neutral-500 dark:text-neutral-400">
+          <p className="mb-8 text-center text-xs font-semibold uppercase tracking-[0.2em] opacity-70">
             {props.title}
           </p>
         )}
@@ -27,7 +30,7 @@ export default function LogoStrip(props: BlockProps<'logo_strip'>) {
             ) : (
               <span
                 key={index}
-                className="text-lg font-semibold uppercase tracking-wide text-neutral-400 transition hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300"
+                className="text-lg font-semibold uppercase tracking-wide opacity-50 transition hover:opacity-80"
               >
                 {logo.name}
               </span>

@@ -22,12 +22,12 @@ export default function ImageText(props: BlockProps<'image_text'>) {
               src={props.image.url}
               alt={props.image.alt}
               loading="lazy"
-              className="aspect-[4/3] w-full rounded-2xl object-cover shadow-lg ring-1 ring-neutral-900/5 dark:ring-white/10"
+              className="aspect-[4/3] w-full rounded-2xl object-cover shadow-lg ring-1 ring-neutral-900/5"
             />
           ) : (
             <div
               aria-hidden
-              className="decor-panel aspect-[4/3] w-full rounded-2xl border border-neutral-200/70 dark:border-neutral-800"
+              className="decor-panel aspect-[4/3] w-full rounded-2xl border border-neutral-200/70"
             />
           )}
         </div>
@@ -38,7 +38,7 @@ export default function ImageText(props: BlockProps<'image_text'>) {
           </h2>
           <Prose
             html={props.html}
-            className="mt-5 text-base leading-7 text-neutral-600 dark:text-neutral-400"
+            className="mt-5 text-base leading-7 text-neutral-600"
           />
         </div>
       </div>

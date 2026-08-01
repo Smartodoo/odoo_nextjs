@@ -92,7 +92,7 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots, slots }
               value={slotId}
               onChange={(changed) => setSlotId(Number(changed.target.value))}
               data-testid="register-slot"
-              className="rounded-lg border border-neutral-300 bg-transparent px-3 py-2 dark:border-neutral-700"
+              className="rounded-lg border border-neutral-300 bg-transparent px-3 py-2"
             >
               <option value={0}>Choose a session…</option>
               {slots.map((slot) => (
@@ -102,16 +102,16 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots, slots }
           </label>
         )
       )}
-      <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
+      <ul className="divide-y divide-neutral-200">
         {tickets.map((ticket) => (
           <li key={ticket.id} className="flex flex-wrap items-center gap-4 py-4" data-testid="ticket-row">
             <div className="min-w-0 flex-1">
               <p className="font-medium">{ticket.name}</p>
               {ticket.description && (
-                <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{ticket.description}</p>
+                <p className="mt-1 text-sm text-neutral-600">{ticket.description}</p>
               )}
             </div>
-            <p className="text-sm tabular-nums text-neutral-600 dark:text-neutral-400" data-testid="ticket-price">
+            <p className="text-sm tabular-nums text-neutral-600" data-testid="ticket-price">
               {/* Display only — the number is Odoo's, unchanged. */}
               {isFree(ticket) ? 'Free' : ticket.price!.toFixed(2)}
             </p>
@@ -124,7 +124,7 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots, slots }
                 disabled={!ready || busy !== 0 || needsSlot || (isMultiSlots && slots.length === 0)}
                 data-testid="register-button"
                 title={needsSlot ? 'Choose a session first' : undefined}
-                className="shrink-0 rounded-full bg-neutral-900 px-5 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                className="btn-theme-primary shrink-0 px-5 py-2 text-sm font-medium transition disabled:opacity-50"
               >
                 {busy === ticket.id ? 'Registering…' : 'Register'}
               </button>
@@ -142,7 +142,7 @@ export default function RegisterIsland({ eventId, tickets, isMultiSlots, slots }
         </p>
       )}
       {error && (
-        <p role="alert" data-testid="register-error" className="mt-4 text-sm text-red-700 dark:text-red-400">
+        <p role="alert" data-testid="register-error" className="mt-4 text-sm text-red-700">
           {error}
         </p>
       )}

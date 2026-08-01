@@ -15,7 +15,7 @@ export default function Columns(props: BlockProps<'columns'>) {
             {column.heading && (
               <h3 className="mb-3 text-lg font-semibold tracking-tight">{column.heading}</h3>
             )}
-            <Prose html={column.html} className="text-neutral-600 dark:text-neutral-400" />
+            <Prose html={column.html} className="text-neutral-600" />
           </div>
         ))}
       </div>

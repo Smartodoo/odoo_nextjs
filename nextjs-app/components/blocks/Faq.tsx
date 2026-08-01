@@ -18,7 +18,7 @@ export default function Faq(props: BlockProps<'faq'>) {
             dt/dd/div, so <details> children made screen readers announce a
             list with zero terms. <details>/<summary> carries the
             question/answer semantics on its own. */}
-        <div className="divide-y divide-neutral-200 border-y border-neutral-200 dark:divide-neutral-800 dark:border-neutral-800">
+        <div className="divide-y divide-neutral-200 border-y border-neutral-200">
           {props.items.map((item, index) => (
             <details key={index} className="group py-5">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium">
@@ -32,7 +32,7 @@ export default function Faq(props: BlockProps<'faq'>) {
               </summary>
               <Prose
                 html={item.a}
-                className="mt-3 text-sm leading-6 text-neutral-600 dark:text-neutral-400"
+                className="mt-3 text-sm leading-6 text-neutral-600"
               />
             </details>
           ))}

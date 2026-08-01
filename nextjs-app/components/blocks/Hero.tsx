@@ -9,7 +9,7 @@ import type { BlockProps } from '@/lib/blocks';
 export default function Hero(props: BlockProps<'hero'>) {
   const centered = props.align === 'center';
   return (
-    <section className="hero-surface relative isolate overflow-hidden border-b border-neutral-200 dark:border-neutral-800">
+    <section className="hero-surface relative isolate overflow-hidden border-b border-neutral-200">
       <div
         className={`mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8 lg:py-32 ${
           centered ? 'text-center' : ''
@@ -25,7 +25,7 @@ export default function Hero(props: BlockProps<'hero'>) {
 
         {props.subtitle && (
           <p
-            className={`mt-6 max-w-2xl text-lg leading-8 text-pretty text-neutral-600 dark:text-neutral-400 sm:text-xl ${
+            className={`mt-6 max-w-2xl text-lg leading-8 text-pretty text-neutral-600 sm:text-xl ${
               centered ? 'mx-auto' : ''
             }`}
           >
@@ -43,7 +43,7 @@ export default function Hero(props: BlockProps<'hero'>) {
               <Link
                 href={props.primary_cta.href}
                 prefetch={false}
-                className="rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-neutral-700 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+                className="btn-theme-primary px-6 py-3 text-sm font-medium shadow-sm transition"
               >
                 {props.primary_cta.label}
               </Link>
@@ -52,7 +52,7 @@ export default function Hero(props: BlockProps<'hero'>) {
               <Link
                 href={props.secondary_cta.href}
                 prefetch={false}
-                className="rounded-full border border-neutral-300 px-6 py-3 text-sm font-medium transition hover:border-neutral-900 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:border-neutral-100 dark:hover:bg-neutral-900"
+                className="btn-theme-secondary px-6 py-3 text-sm font-medium transition"
               >
                 {props.secondary_cta.label}
               </Link>
@@ -69,7 +69,7 @@ export default function Hero(props: BlockProps<'hero'>) {
             src={props.image.url}
             alt={props.image.alt}
             loading="lazy"
-            className="mx-auto mt-14 max-h-[520px] w-full max-w-5xl rounded-2xl object-cover shadow-2xl ring-1 ring-neutral-900/10 dark:ring-white/10"
+            className="mx-auto mt-14 max-h-[520px] w-full max-w-5xl rounded-2xl object-cover shadow-2xl ring-1 ring-neutral-900/10"
           />
         )}
       </div>

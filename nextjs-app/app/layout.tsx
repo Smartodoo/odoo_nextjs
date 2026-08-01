@@ -33,7 +33,7 @@ export default async function RootLayout({
         a layout <Link> is in the viewport of EVERY page and its RSC prefetch
         never settles, which hangs any e2e spec waiting on `networkidle`.
       */}
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col" data-btn-style={tokens.buttons.primary_style}>
         <CartProvider>
           <SiteHeader tokens={tokens} />
           {children}

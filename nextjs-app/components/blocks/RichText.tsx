@@ -8,7 +8,7 @@ export default function RichText(props: BlockProps<'rich_text'>) {
   return (
     <section className="py-12 sm:py-16">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        <Prose html={props.html} className="text-base leading-7 text-neutral-700 dark:text-neutral-300" />
+        <Prose html={props.html} className="text-base leading-7 text-neutral-700" />
       </div>
     </section>
   );

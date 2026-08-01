@@ -64,13 +64,13 @@ export default function NewsletterIsland() {
           placeholder="you@example.com"
           onChange={(event) => setEmail(event.target.value)}
           data-testid="newsletter-email"
-          className="w-full rounded-full border border-neutral-300 px-5 py-2.5 text-sm outline-none transition focus:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:focus:border-neutral-100"
+          className="w-full rounded-full border border-neutral-300 px-5 py-2.5 text-sm outline-none transition focus:border-neutral-900"
         />
         <button
           type="submit"
           disabled={!ready || busy}
           data-testid="newsletter-submit"
-          className="shrink-0 rounded-full bg-neutral-900 px-6 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-white"
+          className="btn-theme-primary shrink-0 px-6 py-2.5 text-sm font-medium transition disabled:opacity-50"
         >
           Subscribe
         </button>
@@ -79,7 +79,7 @@ export default function NewsletterIsland() {
         <p
           role="alert"
           data-testid="newsletter-error"
-          className="mt-3 text-sm text-red-700 dark:text-red-400"
+          className="mt-3 text-sm text-red-700"
         >
           Subscription failed — please try again.
         </p>

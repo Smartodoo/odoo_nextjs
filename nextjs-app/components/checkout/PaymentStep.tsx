@@ -162,7 +162,7 @@ export default function PaymentStep({
       <div className="space-y-3" data-testid="payment-stripe">
         <div ref={mountRef} data-testid="payment-element" />
         <button type="button" disabled={busy} onClick={() => void confirmStripe()}
-                className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+                className="btn-theme-primary px-4 py-2 disabled:opacity-50"
                 data-testid="payment-confirm">
           Confirm payment
         </button>
@@ -174,7 +174,7 @@ export default function PaymentStep({
   return (
     <div className="space-y-3">
       <button type="button" disabled={busy} onClick={() => void payNow()}
-              className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+              className="btn-theme-primary px-4 py-2 disabled:opacity-50"
               data-testid="pay-now">
         {busy ? 'Processing…' : <>Pay {summary.amount_total} {summary.currency}</>}
       </button>

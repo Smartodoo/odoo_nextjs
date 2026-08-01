@@ -55,7 +55,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
           <Link
             href="/shop"
             prefetch={false}
-            className="shrink-0 text-sm font-medium text-neutral-600 underline-offset-4 hover:text-neutral-900 hover:underline dark:text-neutral-400 dark:hover:text-neutral-100"
+            className="shrink-0 text-sm font-medium text-neutral-600 underline-offset-4 hover:underline"
           >
             All products
           </Link>
@@ -64,7 +64,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
           {items.map((product) => (
             <li key={product.id} className="group">
               <Link href={`/shop/${product.slug}`} className="block">
-                <div className="aspect-square overflow-hidden rounded-xl bg-neutral-100 dark:bg-neutral-900">
+                <div className="aspect-square overflow-hidden rounded-xl bg-surface">
                   {/* Plain <img>: same reasoning as the shop page — the Odoo
                       URL already picks its variant and cache-busts on write. */}
                   <img
@@ -78,7 +78,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
                   {product.name}
                 </h3>
                 {/* Anonymous list price only — the shared cache stays anonymous. */}
-                <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
+                <p className="mt-1 text-sm text-neutral-500">
                   {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>

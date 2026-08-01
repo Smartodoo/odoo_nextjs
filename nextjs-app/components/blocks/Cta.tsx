@@ -4,17 +4,24 @@ import type { BlockProps } from '@/lib/blocks';
 export default function Cta(props: BlockProps<'cta'>) {
   return (
     <section className="px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
-      <div className="cta-panel relative isolate mx-auto max-w-5xl overflow-hidden rounded-3xl bg-neutral-950 px-6 py-16 text-center text-white sm:px-16 sm:py-20">
-        <h2 className="mx-auto max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+      {/* The inverted panel reads cc5 — the theme's dark combination. */}
+      <div
+        className="cta-panel relative isolate mx-auto max-w-5xl overflow-hidden rounded-3xl px-6 py-16 text-center sm:px-16 sm:py-20"
+        style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
+      >
+        <h2
+          className="mx-auto max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+          style={{ color: 'var(--o-cc5-headings)' }}
+        >
           {props.title}
         </h2>
         {props.text && (
-          <p className="mx-auto mt-4 max-w-xl text-neutral-300 text-pretty">{props.text}</p>
+          <p className="mx-auto mt-4 max-w-xl text-pretty opacity-80">{props.text}</p>
         )}
         <Link
           href={props.button.href}
           prefetch={false}
-          className="mt-9 inline-block rounded-full bg-white px-6 py-3 text-sm font-medium text-neutral-900 shadow-sm transition hover:bg-neutral-200"
+          className="btn-theme-primary mt-9 inline-block px-6 py-3 text-sm font-medium shadow-sm transition"
         >
           {props.button.label}
         </Link>

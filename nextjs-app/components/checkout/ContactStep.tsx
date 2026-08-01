@@ -47,7 +47,7 @@ export default function ContactStep({
     return (
       <div className="space-y-3">
         <button type="button" disabled={busy} onClick={() => run({})}
-                className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+                className="btn-theme-primary px-4 py-2 disabled:opacity-50"
                 data-testid="contact-continue">
           Continue as {who}
         </button>
@@ -82,7 +82,7 @@ export default function ContactStep({
                className="mt-1 w-full rounded border px-3 py-2" data-testid="contact-name" />
       </label>
       <button type="submit" disabled={busy}
-              className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+              className="btn-theme-primary px-4 py-2 disabled:opacity-50"
               data-testid="contact-submit">
         Continue
       </button>

@@ -13,7 +13,7 @@ export default function FeatureGrid(props: BlockProps<'feature_grid'>) {
           {props.items.map((item, index) => (
             <div
               key={index}
-              className="rounded-2xl border border-neutral-200/80 p-6 transition duration-200 hover:-translate-y-0.5 hover:border-neutral-300 hover:shadow-md dark:border-neutral-800 dark:hover:border-neutral-700"
+              className="rounded-2xl border border-neutral-200/80 p-6 transition duration-200 hover:-translate-y-0.5 hover:border-neutral-300 hover:shadow-md"
             >
               {item.icon && (
                 <div
@@ -25,7 +25,7 @@ export default function FeatureGrid(props: BlockProps<'feature_grid'>) {
               )}
               <h3 className="text-base font-semibold tracking-tight">{item.title}</h3>
               {item.text && (
-                <p className="mt-2 text-sm leading-6 text-neutral-600 dark:text-neutral-400">
+                <p className="mt-2 text-sm leading-6 text-neutral-600">
                   {item.text}
                 </p>
               )}

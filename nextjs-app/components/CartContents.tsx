@@ -86,7 +86,7 @@ export default function CartContents() {
       <Link
         href="/checkout"
         prefetch={false}
-        className="mt-6 inline-block rounded bg-black px-4 py-2 text-white"
+        className="btn-theme-primary mt-6 inline-block px-4 py-2"
         data-testid="checkout-cta"
       >
         Proceed to checkout

@@ -7,10 +7,10 @@ export default function Testimonials(props: BlockProps<'testimonials'>) {
         {props.items.map((item, index) => (
           <figure
             key={index}
-            className="flex flex-col rounded-2xl border border-neutral-200/80 p-6 transition duration-200 hover:border-neutral-300 hover:shadow-md dark:border-neutral-800 dark:hover:border-neutral-700"
+            className="flex flex-col rounded-2xl border border-neutral-200/80 p-6 transition duration-200 hover:border-neutral-300 hover:shadow-md"
           >
             <span aria-hidden className="text-3xl leading-none text-brand">&ldquo;</span>
-            <blockquote className="mt-2 grow text-sm leading-6 text-neutral-700 dark:text-neutral-300">
+            <blockquote className="mt-2 grow text-sm leading-6 text-neutral-700">
               {item.quote}
             </blockquote>
             <figcaption className="mt-6 flex items-center gap-3 text-sm">
@@ -23,7 +23,7 @@ export default function Testimonials(props: BlockProps<'testimonials'>) {
               <span>
                 <span className="block font-medium">{item.author}</span>
                 {item.role && (
-                  <span className="block text-neutral-500 dark:text-neutral-400">{item.role}</span>
+                  <span className="block text-neutral-500">{item.role}</span>
                 )}
               </span>
             </figcaption>

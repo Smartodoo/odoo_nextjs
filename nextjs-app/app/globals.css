@@ -34,6 +34,33 @@ h1, h2, h3, h4 {
 }
 
 /* --------------------------------------------------------------------------
+   Theme buttons. One pair of classes so every primary/secondary action reads
+   the theme's colour + radius tokens; the fill/outline/flat choice comes from
+   <body data-btn-style> (set once in app/layout.tsx from the theme document),
+   so switching style never touches component JSX.
+   -------------------------------------------------------------------------- */
+.btn-theme-primary {
+  border-radius: var(--theme-radius);
+  background: var(--o-cc1-btn-primary);
+  color: #fff;
+  border: 1px solid var(--o-cc1-btn-primary);
+}
+.btn-theme-primary:hover { filter: brightness(0.92); }
+[data-btn-style='outline'] .btn-theme-primary,
+.btn-theme-primary[data-style='outline'] {
+  background: transparent;
+  color: var(--o-cc1-btn-primary);
+}
+[data-btn-style='flat'] .btn-theme-primary,
+.btn-theme-primary[data-style='flat'] { border-color: transparent; background: transparent; color: var(--o-cc1-btn-primary); }
+.btn-theme-secondary {
+  border-radius: var(--theme-radius);
+  background: var(--o-cc1-btn-secondary);
+  color: var(--o-cc1-text);
+  border: 1px solid var(--o-cc1-btn-secondary);
+}
+
+/* --------------------------------------------------------------------------
    Typography for server-sanitized HTML. Every rule here is scoped to
    .prose-basic, which only ever wraps content that came out of the Odoo API
    (see components/blocks/Prose.tsx). No Tailwind typography plugin: the tag

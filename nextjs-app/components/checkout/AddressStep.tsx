@@ -116,7 +116,7 @@ export default function AddressStep({
                className="mt-1 w-full rounded border px-3 py-2" data-testid="address-phone" />
       </label>
       <button type="submit" disabled={busy}
-              className="rounded bg-black px-4 py-2 text-white disabled:opacity-50"
+              className="btn-theme-primary px-4 py-2 disabled:opacity-50"
               data-testid="address-submit">
         Save address
       </button>

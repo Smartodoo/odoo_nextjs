@@ -85,7 +85,7 @@ export default function ConfirmationPoller({ orderRef }: { orderRef: string }) {
         <button
           type="button"
           onClick={() => { setPhase('polling'); setRound((current) => current + 1); }}
-          className="mt-3 rounded border px-4 py-2"
+          className="btn-theme-secondary mt-3 px-4 py-2"
           data-testid="confirmation-retry"
         >
           Check again
