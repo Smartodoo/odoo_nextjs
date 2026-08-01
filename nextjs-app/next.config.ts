@@ -23,6 +23,12 @@ const nextConfig: NextConfig = {
       // reproduces the hop for `next dev` / `next start` / Playwright, exactly
       // like the /api/v1 rewrite above.
       { source: "/web/image/:path*", destination: `${ODOO_API_BASE}/web/image/:path*` },
+      // Odoo's OWN liveness endpoint (web/controllers/home.py:178 — auth='none',
+      // save_session=False). Routed as an exact path, not a `/web/*` prefix: a
+      // broad carve-out would expose the whole Odoo backoffice web client
+      // through the storefront origin, which is a far bigger decision than a
+      // health check needs.
+      { source: "/web/health", destination: `${ODOO_API_BASE}/web/health` },
       // Odoo MODULE ASSETS. Blog covers and in-article images are authored in
       // the backoffice and reference Odoo's universal public asset convention,
       // /<addon>/static/... (e.g. /website_blog/static/src/img/cover_3.jpg).
