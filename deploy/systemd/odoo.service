@@ -1,0 +1,42 @@
+[Unit]
+Description=Odoo 19 (ERP of record for the Next.js storefront)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=odoo
+Group=odoo
+
+# Secrets arrive here, never from the repo. Mode 0600, owned by odoo.
+EnvironmentFile=/etc/odoo/odoo.env
+
+# No shell is involved, so no globbing and no & backgrounding. Paths are
+# nonetheless kept free of spaces and specials — see the path note in
+# odoo.prod.conf.example.
+WorkingDirectory=/opt/odoo
+ExecStart=/usr/bin/python3 /opt/odoo/server/odoo-bin -c /etc/odoo/odoo.conf
+
+Restart=always
+RestartSec=5s
+
+# The backstop for Odoo's own limit_memory_hard. If that accounting is wrong —
+# a large report, a runaway compute — this is what stops Odoo taking the box
+# with it. Set ABOVE limit_memory_hard x workers so Odoo's own graceful
+# recycling gets first refusal.
+MemoryMax=12G
+MemoryAccounting=true
+
+# journald handles rotation; no logfile= in odoo.conf, no logrotate config.
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=odoo
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/odoo
+
+[Install]
+WantedBy=multi-user.target

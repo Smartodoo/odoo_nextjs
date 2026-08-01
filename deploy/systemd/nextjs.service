@@ -1,0 +1,36 @@
+[Unit]
+Description=Next.js storefront
+After=network.target
+
+[Service]
+Type=simple
+User=nextjs
+Group=nextjs
+# Must set REDIS_URL, or the build silently falls back to the per-process ISR
+# cache and a revalidate purges only the instance it lands on — the exact bug
+# cache-handler.js exists to prevent. The deploy checklist asserts it.
+EnvironmentFile=/etc/nextjs/nextjs.env
+WorkingDirectory=/srv/odoo_nextjs_web
+ExecStart=/usr/bin/node /srv/odoo_nextjs_web/node_modules/.bin/next start -p 3100
+
+Restart=always
+RestartSec=5s
+
+# The reason the two services should ideally be on SEPARATE HOSTS: a
+# `next build` is memory-hungry and, co-hosted without this cap, can starve
+# Odoo of RAM and take the ERP down to deploy the frontend. If you must
+# co-host, this cap is what makes it survivable — not optional.
+MemoryMax=4G
+MemoryAccounting=true
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nextjs
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
