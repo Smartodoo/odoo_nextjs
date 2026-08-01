@@ -10,6 +10,7 @@ from odoo.exceptions import ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from ..utils import theme_tokens
+from .common import RevalidationProbe
 
 
 def _valid():
@@ -143,3 +144,68 @@ class TestThemeTokens(TransactionCase):
         fallback = theme_tokens.sanitize_published(None)
         self.assertIsNot(fallback, theme_tokens.DEFAULT_THEME)
         self.assertEqual(fallback, theme_tokens.DEFAULT_THEME)
+
+
+@tagged('post_install', '-at_install')
+class TestThemeModel(RevalidationProbe, TransactionCase):
+
+    def setUp(self):
+        super().setUp()
+        self.website = self.env['website'].search([], limit=1)
+        self._reset_pending()
+
+    def _theme(self, **overrides):
+        vals = {'website_id': self.website.id, 'draft_json': _valid()}
+        vals.update(overrides)
+        return self.env['website_api.theme'].create(vals)
+
+    def test_one_theme_per_website(self):
+        self._theme()
+        from psycopg2 import IntegrityError
+        with self.assertRaises(IntegrityError), self.env.cr.savepoint():
+            self._theme()
+
+    def test_draft_write_validates_strictly(self):
+        theme = self._theme()
+        bad = _valid()
+        bad['colors']['o-color-1'] = 'purple'
+        with self.assertRaises(ValidationError):
+            theme.write({'draft_json': bad})
+
+    def test_draft_write_fires_no_revalidation(self):
+        # Drafts are private; purging a public cache for one would leak edit
+        # cadence - the block_page decision, kept.
+        self._theme()
+        self.assertEqual(self._pending(), set())
+
+    def test_publish_copies_bumps_and_enqueues_theme(self):
+        theme = self._theme()
+        version = theme.published_version
+        theme.action_publish()
+        self.assertEqual(theme.published_json, theme.draft_json)
+        self.assertEqual(theme.published_version, version + 1)
+        # ONLY 'theme': the layout fetch is part of every page, so this one
+        # tag purges the whole site. Page tags on top would double-purge.
+        self.assertEqual(self._pending(), {'theme'})
+
+    def test_publish_refuses_an_invalid_draft(self):
+        # Belt and braces with the write-time check: a draft that predates a
+        # validator tightening must not become the published theme.
+        theme = self._theme()
+        self.env.cr.execute(
+            "UPDATE website_api_theme SET draft_json = '{\"colors\": 3}' "
+            "WHERE id = %s", (theme.id,))
+        theme.invalidate_recordset()
+        with self.assertRaises(ValidationError):
+            theme.action_publish()
+
+    def test_presets_exist_and_every_one_validates(self):
+        presets = self.env['website_api.theme_preset'].search([])
+        self.assertGreaterEqual(len(presets), 10,
+                                'the seed data did not load')
+        for preset in presets:
+            theme_tokens.validate_tokens(preset.tokens_json)
+
+    def test_preset_names_are_odoo_palette_names(self):
+        names = set(self.env['website_api.theme_preset'].search([]).mapped('name'))
+        self.assertIn('default-light-1', names)

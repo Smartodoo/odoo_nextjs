@@ -10,3 +10,4 @@ from . import payment_transaction
 from . import sale_order
 from . import revalidation_outbox
 from . import login_attempt
+from . import website_theme
