@@ -168,14 +168,20 @@ async function primeCsrf(page: Page): Promise<void> {
 
 async function addToCart(page: Page) {
   await page.goto(`/shop/${slug}`);
-  // Same diagnostic capture as cart.spec's addFromPdp: a flake here must report
-  // the POST's real status and body, not just "the count stayed 0".
+  // Wait for the SUCCESSFUL POST, not the first one. On a fresh context the
+  // parallel island GETs each seed a different csrf_token (none carried a
+  // cookie when they started), and if the last Set-Cookie lands between the
+  // client reading the token and the browser attaching the jar, the first POST
+  // legitimately answers 403 csrf_failed and lib/api.ts retries once with the
+  // settled cookie. Asserting on the first response would fail a flow that
+  // recovered by design; a genuinely broken POST still fails loudly here,
+  // as a timeout carrying no 200.
   const posted = page.waitForResponse((response) =>
     response.url().includes('/api/v1/cart/lines')
-    && response.request().method() === 'POST');
+    && response.request().method() === 'POST'
+    && response.status() === 200);
   await page.getByTestId('add-button').click();
-  const response = await posted;
-  expect(response.status(), `POST /cart/lines answered: ${await response.text()}`).toBe(200);
+  await posted;
   await expect(page.getByTestId('mini-cart-count')).toHaveText('1');
 }
 

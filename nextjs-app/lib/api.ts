@@ -45,32 +45,53 @@ export class ApiCallError extends Error {
 }
 
 export async function apiCall<T>(path: string, init: RequestInit = {}): Promise<T> {
-  // Built through Headers, not object spread: spreading a `Headers` instance
-  // yields {} and spreading a [k,v][] yields {0:…,1:…}, either of which drops
-  // the caller's headers silently. Caller-supplied entries are applied last
-  // so they still win over the defaults.
-  const headers = new Headers({ 'X-CSRF-Token': csrfToken() });
-  // A multipart body carries its own Content-Type INCLUDING the boundary the
-  // browser generated, and only the browser knows it. Setting the header here
-  // — even to multipart/form-data — replaces that value with a boundary-less
-  // one, and the server then parses zero parts: the media upload would answer
-  // "multipart 'file' is required" for every file. Auto-detected rather than
-  // exposed as a flag so no call site can forget it.
-  if (!(init.body instanceof FormData)) {
-    headers.set('Content-Type', 'application/json');
-  }
-  new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+  const attempt = async (): Promise<Response> => {
+    // Built through Headers, not object spread: spreading a `Headers` instance
+    // yields {} and spreading a [k,v][] yields {0:…,1:…}, either of which drops
+    // the caller's headers silently. Caller-supplied entries are applied last
+    // so they still win over the defaults.
+    const headers = new Headers({ 'X-CSRF-Token': csrfToken() });
+    // A multipart body carries its own Content-Type INCLUDING the boundary the
+    // browser generated, and only the browser knows it. Setting the header here
+    // — even to multipart/form-data — replaces that value with a boundary-less
+    // one, and the server then parses zero parts: the media upload would answer
+    // "multipart 'file' is required" for every file. Auto-detected rather than
+    // exposed as a flag so no call site can forget it.
+    if (!(init.body instanceof FormData)) {
+      headers.set('Content-Type', 'application/json');
+    }
+    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
 
-  const response = await fetch(path, {
-    ...init,
-    cache: 'no-store',
-    credentials: 'same-origin',
-    headers,
-  });
+    return fetch(path, {
+      ...init,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers,
+    });
+  };
+
+  let response = await attempt();
   // Tolerate a non-JSON body: an Nginx 502 or a gateway timeout answers HTML,
   // and a bare response.json() would surface that as an opaque SyntaxError
   // instead of the status the caller needs.
-  const body = await response.json().catch(() => null);
+  let body = await response.json().catch(() => null);
+
+  if (response.status === 403 && body?.error?.code === 'csrf_failed') {
+    // The seed race, not an attack. On a fresh browser several island GETs run
+    // in parallel with no cookie yet, so EACH response seeds a different
+    // random token and whichever lands last owns the jar — if that happens
+    // between csrfToken() reading the cookie and the browser attaching it to
+    // this request, cookie and header genuinely differ and Odoo answers 403.
+    // Re-reading the (now settled) cookie and retrying once heals it.
+    //
+    // This weakens nothing: a cross-site attacker still cannot READ the
+    // cookie, so a forged request fails the compare on every retry too. The
+    // retry is idempotency-safe because the 403 was raised BEFORE the handler
+    // body ran — nothing was written.
+    response = await attempt();
+    body = await response.json().catch(() => null);
+  }
+
   if (!response.ok) {
     throw new ApiCallError(
       response.status,
