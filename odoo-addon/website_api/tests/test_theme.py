@@ -54,6 +54,14 @@ class TestThemeTokens(TransactionCase):
         # fails validation.
         theme_tokens.validate_tokens(theme_tokens.DEFAULT_THEME)
 
+    def test_a_trailing_newline_is_not_a_hex_color(self):
+        # Python's $ matches before a trailing newline; the Zod twin's $ does
+        # not. Anything the strict writer accepts must render, not fall back.
+        doc = _valid()
+        doc['colors']['o-color-1'] = '#AABBCC\n'
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
     def test_colors_must_be_seven_char_hex(self):
         for bad in ('#FFF', 'FFFFFF', '#GGGGGG', 'red', '#FFFFFF00', ''):
             doc = _valid()

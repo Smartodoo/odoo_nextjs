@@ -49,6 +49,11 @@ test('anything invalid fails CLOSED to the default theme', () => {
   }
 });
 
+test('palette_name length is counted in code points, matching Python', () => {
+  const emoji = { ...valid, palette_name: '👍'.repeat(33) }; // 33 to Python, 66 UTF-16 units
+  assert.deepEqual(parseTheme(emoji), emoji);
+});
+
 test('the fallback is a COPY of the default, never the module object', () => {
   // Twin of sanitize_published() returning copy.deepcopy(DEFAULT_THEME):
   // a caller mutating its parse result must not poison every later parse.

@@ -25,7 +25,10 @@ const combination = z.object({
 
 const themeSchema = z.object({
   schema_version: z.literal(1),
-  palette_name: z.string().max(64),
+  // Code points, matching Python's len(); the same counting lib/blocks.ts uses.
+  palette_name: z.string().refine((value) => [...value].length <= 64, {
+    message: 'palette_name is too long',
+  }),
   colors: z.object({
     'o-color-1': hex, 'o-color-2': hex, 'o-color-3': hex,
     'o-color-4': hex, 'o-color-5': hex,

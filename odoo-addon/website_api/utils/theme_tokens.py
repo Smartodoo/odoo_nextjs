@@ -63,7 +63,10 @@ def _require_dict(value, name, allowed):
 
 
 def _hex(value, name):
-    if not isinstance(value, str) or not HEX.match(value):
+    # fullmatch, not match: Python's $ matches before a trailing newline, and
+    # a value the strict writer accepts but the Zod twin rejects silently
+    # reverts the site to the default theme.
+    if not isinstance(value, str) or not HEX.fullmatch(value):
         _fail(f'{name} must be a #RRGGBB hex color, got {value!r}')
     return value
 
@@ -105,7 +108,7 @@ def validate_tokens(document):
                 continue  # None == omitted == derive at render time
             if isinstance(value, str) and value in COLOR_KEYS:
                 continue
-            if isinstance(value, str) and HEX.match(value):
+            if isinstance(value, str) and HEX.fullmatch(value):  # fullmatch: see _hex
                 continue
             _fail(f'combinations.{cc}.{key} must be an o-color-N reference, '
                   f'a hex color or null, got {value!r}')
