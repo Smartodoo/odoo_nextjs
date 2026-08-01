@@ -13,10 +13,11 @@
 # Put this in the http{} context, not inside server{}:
 #   limit_req_zone $binary_remote_addr zone=website_api_auth:10m rate=10r/m;
 #
-# The application-level throttles (Odoo's _login_failures and website_api's
-# per-account counter) are BOTH process-local, so with multiple workers neither
-# is a real lockout. This zone is the only shared front line until Slice 5 moves
-# the counters to a shared store. Do not remove it as "belt and braces".
+# website_api's per-account counter is a shared table since Slice 5b
+# (utils/throttle.py), so it does lock out across workers — but Odoo's own
+# _login_failures is still process-local, and this zone is what stops the
+# flood before Odoo forks a request for it. Do not remove it as "belt and
+# braces": it is the cheap front line, the table is the per-account backstop.
 server {
     listen 80;
     server_name example.com;
@@ -86,6 +87,27 @@ server {
         proxy_set_header X-Request-Id $request_id;
     }
 
+    # The database manager, closed. list_db = False already hides the screens;
+    # this makes it unreachable even if that setting is ever flipped back by a
+    # config edit nobody reviewed. Two independent controls, because one of
+    # them is a single word in a file.
+    location ^~ /web/database/ { return 403; }
+
+    # Liveness. /web/health is Odoo's own (web/controllers/home.py, auth='none',
+    # save_session=False); /api/health is Next's and deliberately does not
+    # consult Odoo — a probe that fails when a DEPENDENCY fails would pull
+    # healthy Next instances from the pool during an Odoo incident.
+    location = /web/health {
+        proxy_pass http://127.0.0.1:8069;
+        proxy_set_header Host $host;
+        access_log off;
+    }
+    location = /api/health {
+        proxy_pass http://127.0.0.1:3100;
+        proxy_set_header Host $host;
+        access_log off;
+    }
+
     # Odoo-served media and native payment paths (unused in Slice 0, carved out
     # now so later slices do not silently 404 acquirer callbacks).
     location /web/image/ { proxy_pass http://127.0.0.1:8069; }
@@ -112,5 +134,11 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header X-Request-Id $request_id;
+        # Hard invariant: anything carrying a session cookie or marked private
+        # is never cached. Portal responses (Slice 5a) always carry both, and a
+        # shared cache holding one is a cross-customer data leak — the single
+        # worst failure this file can cause.
+        proxy_no_cache $http_cookie;
+        proxy_cache_bypass $http_cookie;
     }
 }

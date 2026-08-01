@@ -1,0 +1,74 @@
+[options]
+; Production profile. The development odoo-ce.conf is NOT this file — every
+; setting below differs from it deliberately, and each line says why.
+
+; ---- Secrets: none of them live here ----
+; This file is committed as an EXAMPLE. The real one is mode 0600, owned by
+; the odoo user, and referenced by systemd's EnvironmentFile. .gitignore
+; already excludes odoo.conf and .env*; keep it that way.
+db_host = 127.0.0.1
+db_port = 5432
+db_user = odoo
+db_password = $ODOO_DB_PASSWORD
+db_name = odoo_prod
+db_maxconn = 64
+
+; ---- The four flips the spec requires ----
+; workers > 0 turns on the multiprocess server. Everything the addon keeps in
+; memory had to move to a shared store before this line was safe to set; the
+; audit is Slice 5b Task 8 and its evidence is in RUNBOOK.md. Note that the
+; audit's runtime half was executed as two independent Odoo PROCESSES sharing
+; one database — Odoo's prefork does not serve requests on this project's
+; macOS dev machine — which proves the same property (no state visible to one
+; server process and not the other) by a strictly harder test.
+; Rule of thumb: (2 x cores) + 1, capped by RAM / limit_memory_hard.
+workers = 4
+max_cron_threads = 2
+
+; Behind Nginx, so Odoo must trust X-Forwarded-*. Without this, redirects and
+; the session cookie's `secure` flag are computed from the loopback request
+; and every https:// link comes back http://.
+proxy_mode = True
+
+; No database manager, ever. With list_db = True the /web/database/* screens
+; enumerate databases and offer backup/restore behind one master password.
+list_db = False
+
+; dev_mode disables template caching and enables reload behaviour. It is not a
+; verbosity switch; leaving it on in production is a performance and
+; information-disclosure problem. It also breaks prefork outright: the reload
+; watcher and forked workers fight over the listening socket.
+; dev_mode =   <- deliberately absent, not empty-string
+
+; ---- Memory limits ----
+; A worker exceeding the soft limit finishes its request then exits and is
+; respawned; exceeding the hard limit is killed immediately. Set both, or one
+; leaking request takes the box down. These pair with systemd's MemoryMax=,
+; which is the backstop if Odoo's own accounting is wrong.
+limit_memory_soft = 2147483648
+limit_memory_hard = 2684354560
+limit_request = 8192
+limit_time_cpu = 60
+limit_time_real = 120
+; Cron jobs legitimately run long (report generation, the outbox drain under
+; backlog). -1 exempts them from the wall-clock limit that protects requests.
+limit_time_real_cron = -1
+
+; ---- Logging ----
+; request_id comes from utils/logging.py's filter, which is total: it writes
+; '-' outside a request, so cron and startup lines still format.
+log_level = info
+log_handler = :INFO
+log_format = %(asctime)s %(levelname)s %(dbname)s %(name)s [%(request_id)s] %(message)s
+log_db = False
+
+addons_path = /srv/website_api,/opt/odoo/server/addons
+data_dir = /var/lib/odoo
+
+; Path note (spec §9's release blocker): the development workspace path
+; `…/github/R & D/odoo_nextjs` contains a space and an `&`. Deploy from
+; /srv/website_api and /srv/odoo_nextjs_web instead. systemd's ExecStart does
+; not run a shell, so `&` will not background — but unquoted spaces still
+; split arguments, and any bash deploy script would mis-parse both characters.
+; A clean path removes the hazard instead of relying on every future script
+; quoting correctly.
