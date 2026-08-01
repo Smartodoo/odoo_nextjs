@@ -35,6 +35,7 @@
     'data': [
         'security/website_api_security.xml',
         'security/ir.model.access.csv',
+        'data/ir_cron.xml',
         'views/block_page_views.xml',
         'data/payment_provider.xml',
         'data/pages.xml',
