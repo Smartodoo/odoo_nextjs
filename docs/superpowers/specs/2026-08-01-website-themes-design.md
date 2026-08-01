@@ -198,5 +198,42 @@ same decision as pages).
 
 ## Reconciliation resolutions
 
-None yet — this section is authoritative over the body once implementation
-findings land, per project convention.
+Authoritative over the body, per project convention. The plan
+([2026-08-01-website-themes.md](../plans/2026-08-01-website-themes.md))
+applied three corrections, confirmed in implementation:
+
+1. **The cache tag is the constant `theme`, not `theme:<website_id>`.** A
+   Next fetch's tags are set *before* the response arrives, so the layout
+   cannot tag by a website id it does not yet know. One deployment serves
+   one website (`utils/context.py` binds by host), so the coarse tag purges
+   exactly the right site; the record stays per-website regardless. Same
+   trade the `sitemap` tag already makes.
+2. **Publish enqueues ONLY `theme`** — not "plus the site-wide page tags"
+   as the body says. The layout's theme fetch is part of every page's data,
+   so every page purges on the `theme` tag automatically; enqueuing page
+   tags too would double-purge.
+3. **All nine fonts are declared with `preload: false`.** `next/font`
+   requires literal calls per family at build time; nine *preloaded* fonts
+   would add nine `<link rel=preload>` to every page. With `preload: false`
+   only the `@font-face` rules are injected and the browser fetches the two
+   families the CSS actually uses.
+
+Execution findings (also authoritative):
+
+- **The preset extractor emits a dict-literal for `literal_eval`, not
+  JSON.** XML attribute `escape()` leaves quotes intact and the
+  `fields.Json` column needs a real dict, so
+  `tools/extract_theme_presets.py` writes each preset into
+  `data/theme_presets.xml` as a Python dict literal that the `<function>`
+  loader evaluates, rather than round-tripping JSON strings through XML.
+- **Twin parity requires `fullmatch` and code-point counting.** Python's
+  `$` matches before a trailing newline, so hex colours are checked with
+  `re.fullmatch`; and Python `len()` counts code points where JS `.length`
+  counts UTF-16 units, so `lib/theme.ts` measures `palette_name` with
+  `[...value].length` — otherwise the twins disagree on the same input.
+- **The cc-pairing rule: a `ccN` background must pair with `ccN`'s own
+  text colour.** A surface that takes `--o-cc1-bg` but keeps a hardcoded
+  (or another cc's) text colour goes illegible the moment an editor picks
+  a dark palette. Themed surfaces read `--o-ccN-bg` and `--o-ccN-text`
+  from the same N, and no hardcoded `neutral-*`/`dark:` colour classes
+  remain on them.

@@ -98,6 +98,9 @@ export default function ThemePanel() {
           <button type="button" data-testid="theme-publish"
             className="rounded-full bg-black px-4 py-2 text-white"
             onClick={async () => {
+              // A queued debounced save firing AFTER publish would flip the
+              // status back to "Saved"; the explicit PUT below covers it.
+              if (saveTimer.current) clearTimeout(saveTimer.current);
               try {
                 await primeCsrf();
                 await putComposerTheme(draft);

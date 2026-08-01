@@ -190,6 +190,14 @@ cd nextjs-app && npm run test:e2e
 - **e2e specs that mutate content must call `drainRevalidationOutbox(odoo)`** (e2e/odoo.ts) instead of polling: delivery now rides a one-minute cron the spec cannot see.
 - **Rotation:** `/api/revalidate` accepts `REVALIDATE_SECRET_PREV` during overlap. Rotation order is in `deploy/RUNBOOK.md` §4.
 
+### Themes
+
+- **`utils/theme_tokens.py` (Python, strict on write) and `lib/theme.ts` (Zod, fail-closed to the DEFAULT theme on read) are hand-kept twins** — same pairing convention as `utils/blocks.py`/`lib/blocks.ts`. Change one, change the other.
+- **The cache tag is the constant `theme`, and purging it purges the whole site** — the layout's theme fetch is part of every page's data. Publish enqueues ONLY `theme`; adding page tags would double-purge. (A per-website tag is impossible anyway: fetch tags are set before the response reveals the website id.)
+- **`next/font` needs literal calls per family**, so `lib/fonts.ts` registers all nine theme fonts at build time with **`preload: false`** — otherwise every page ships nine `<link rel=preload>`. The browser only fetches the two families the published CSS actually uses.
+- **Twin parity traps:** Python's `$` matches before a trailing newline — hex colours use `re.fullmatch`; and `len()` counts code points where JS `.length` counts UTF-16 units — `lib/theme.ts` measures `palette_name` with `[...value].length`.
+- **Never reintroduce hardcoded `neutral-*`/`dark:` colour classes on themed surfaces.** Colour, font and radius come from CSS variables, and a `ccN` background must pair with the *same* N's text colour (`--o-ccN-bg` with `--o-ccN-text`) or a dark palette makes the surface illegible.
+
 ## Next.js gotchas
 
 - The installed major is **Next 16**, not 15 as older docs say. `cookies()` and route `params` are **async** — `await` them.

@@ -1,0 +1,112 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+import {
+  authenticatedOdoo, callKw, drainRevalidationOutbox,
+  getConfigParam, setConfigParam,
+} from './odoo';
+import { BASE_URL } from '../playwright.config';
+
+/**
+ * The theming loop, end to end: pick a preset in the composer, publish,
+ * the PUBLIC page's computed styles change; a draft alone changes nothing.
+ * Asserts computed CSS values, never class names - the whole feature is
+ * "the same markup, different variables".
+ */
+
+const ORIGINS_PARAM = 'website_api.allowed_origins';
+const SECRET_PARAM = 'website_api.revalidate_secret';
+const REVALIDATE_SECRET = process.env.REVALIDATE_SECRET ?? 'dev-secret';
+const EDITOR_LOGIN = process.env.ODOO_LOGIN ?? 'admin';
+const EDITOR_PASSWORD = process.env.ODOO_PASSWORD ?? 'admin';
+
+let odoo: APIRequestContext;
+let originalOrigins: string | false;
+let originalSecret: string | false;
+let themeIds: number[] = [];
+
+async function signIn(page: Page, login: string, password: string) {
+  await page.goto('/login');
+  await page.getByTestId('login-input').fill(login);
+  await page.getByTestId('password-input').fill(password);
+  await page.getByTestId('login-submit').click();
+  await expect.poll(() => page.evaluate(async () =>
+    Boolean((await (await fetch('/api/v1/me', { cache: 'no-store', credentials: 'same-origin' })).json())?.data?.authenticated),
+  ), { timeout: 15_000 }).toBe(true);
+}
+
+const headerBg = (page: Page) =>
+  page.getByTestId('site-header').evaluate((el) => getComputedStyle(el).backgroundColor);
+
+test.beforeAll(async () => {
+  odoo = await authenticatedOdoo();
+  originalOrigins = await getConfigParam(odoo, ORIGINS_PARAM);
+  await setConfigParam(odoo, ORIGINS_PARAM, BASE_URL);
+  await setConfigParam(odoo, 'website_api.revalidate_url', `${BASE_URL}/api/revalidate`);
+  // The outbox drain signs its POST with this secret; if the developer's DB
+  // stores a different one, the receiver rejects the purge and the publish
+  // test times out for reasons unrelated to theming.
+  originalSecret = await getConfigParam(odoo, SECRET_PARAM);
+  await setConfigParam(odoo, SECRET_PARAM, REVALIDATE_SECRET);
+  // Start from NO theme record: the suite must find the default, and
+  // teardown restores that state.
+  themeIds = await callKw<number[]>(odoo, 'website_api.theme', 'search', [[]]);
+  if (themeIds.length) await callKw(odoo, 'website_api.theme', 'unlink', [themeIds]);
+});
+
+test.afterAll(async () => {
+  const ids = await callKw<number[]>(odoo, 'website_api.theme', 'search', [[]]);
+  if (ids.length) await callKw(odoo, 'website_api.theme', 'unlink', [ids]);
+  await drainRevalidationOutbox(odoo);
+  await setConfigParam(odoo, ORIGINS_PARAM, originalOrigins === false ? null : originalOrigins);
+  await setConfigParam(odoo, SECRET_PARAM, originalSecret === false ? null : originalSecret);
+  await odoo.dispose();
+});
+
+test('publishing a preset restyles the public site; a draft alone does not', async ({ page, browser }) => {
+  await signIn(page, EDITOR_LOGIN, EDITOR_PASSWORD);
+  await page.goto('/editor/theme');
+  await expect(page.getByTestId('theme-panel')).toBeVisible();
+
+  const anonymous = await browser.newContext();
+  const publicPage = await anonymous.newPage();
+  await publicPage.goto('/');
+  const before = await headerBg(publicPage);
+
+  // A DARK preset so the change is unmistakable in computed styles.
+  await page.getByTestId('preset-default-light-2').click();
+  await page.getByTestId('color-o-color-4').fill('#191a1e'); // cc1 bg -> dark
+  await expect(page.getByTestId('theme-status')).toHaveText('Saved', { timeout: 10_000 });
+
+  // Draft saved, NOT published: the public page must be unchanged.
+  await publicPage.reload();
+  expect(await headerBg(publicPage)).toBe(before);
+
+  await page.getByTestId('theme-publish').click();
+  await expect(page.getByTestId('theme-status')).toHaveText('Published');
+  await drainRevalidationOutbox(odoo);
+
+  await expect.poll(async () => {
+    await publicPage.reload();
+    return headerBg(publicPage);
+  }, { timeout: 15_000 }).not.toBe(before);
+  // rgb(25, 26, 30) is #191A1E - the value we set, resolved through the
+  // cc derivation and served to an anonymous visitor.
+  expect(await headerBg(publicPage)).toBe('rgb(25, 26, 30)');
+  await anonymous.close();
+});
+
+test('the theme endpoints refuse non-editors', async ({ page }) => {
+  const anonymous = await page.request.get('/api/v1/composer/theme');
+  expect(anonymous.status()).toBe(401);
+  const put = await page.request.put('/api/v1/composer/theme', {
+    data: { tokens: {} } });
+  expect([401, 403]).toContain(put.status());
+});
+
+test('the public theme read is cacheable and well-formed', async ({ request }) => {
+  const response = await request.get('/api/v1/theme');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['cache-control'] ?? '').not.toContain('no-store');
+  const body = await response.json();
+  expect(body.data.tokens.colors['o-color-1']).toMatch(/^#[0-9A-F]{6}$/i);
+});
