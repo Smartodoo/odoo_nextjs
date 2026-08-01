@@ -15,7 +15,8 @@ from odoo.tests import TransactionCase, tagged
 
 from ..utils.context import allowed_company_ids
 from ..utils.response import ApiError, map_exception
-from ..utils.revalidate import _DATA_KEY, _post_tags, _register_revalidate
+from ..utils.revalidate import _register_revalidate
+from .common import RevalidationProbe
 
 
 @tagged('post_install', '-at_install')
@@ -100,47 +101,6 @@ class TestErrorMessageLeakage(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestRevalidatePost(TransactionCase):
-    """Cover the actual Odoo -> Next.js wire contract (I-6) and C-1."""
-
-    def test_post_tags_sends_a_json_post_with_the_secret_header(self):
-        with patch('urllib.request.urlopen') as urlopen:
-            _post_tags('http://127.0.0.1:3100/api/revalidate', 's3cret', {'page:b', 'page:a'})
-            self.assertEqual(urlopen.call_count, 1)
-            req = urlopen.call_args.args[0]
-
-        self.assertEqual(req.get_method(), 'POST')
-        self.assertEqual(req.full_url, 'http://127.0.0.1:3100/api/revalidate')
-        # Header keys are capitalised by urllib, so compare case-insensitively.
-        headers = {k.lower(): v for k, v in req.header_items()}
-        self.assertEqual(headers['content-type'], 'application/json')
-        self.assertEqual(headers['x-revalidate-secret'], 's3cret')
-        self.assertEqual(json.loads(req.data.decode()), {'tags': ['page:a', 'page:b']})
-
-    def test_post_tags_uses_a_short_timeout(self):
-        with patch('urllib.request.urlopen') as urlopen:
-            _post_tags('http://127.0.0.1:3100/api/revalidate', 's', {'page:a'})
-        self.assertLessEqual(urlopen.call_args.kwargs['timeout'], 2)
-
-    def test_transport_failure_does_not_propagate(self):
-        with patch('urllib.request.urlopen', side_effect=OSError('connection refused')):
-            _post_tags('http://127.0.0.1:3100/api/revalidate', 's', {'page:a'})
-
-    def test_unexpected_error_does_not_propagate(self):
-        # C-1 REGRESSION: this runs as a post-commit callback, AFTER the SQL
-        # commit already succeeded. Raising here 500s a write that did commit,
-        # skips every other module's post-commit callback, and leaves the
-        # cursor's Callbacks state dirty for the next transaction.
-        with patch('urllib.request.urlopen', side_effect=RuntimeError('boom')):
-            _post_tags('http://127.0.0.1:3100/api/revalidate', 's', {'page:a'})
-
-    def test_malformed_url_does_not_propagate(self):
-        # C-1: urllib.request.Request('not a url') raises ValueError before any
-        # network call, so building the Request outside the try was fatal.
-        _post_tags('not a url', 's', {'page:a'})
-
-
-@tagged('post_install', '-at_install')
 class TestCompanyBinding(TransactionCase):
     """I-5: binding the website company must never raise for the caller."""
 
@@ -183,52 +143,14 @@ class TestCompanyBinding(TransactionCase):
 
 
 @tagged('post_install', '-at_install')
-class TestRevalidateRegistration(TransactionCase):
+class TestPageRevalidationHooks(RevalidationProbe, TransactionCase):
 
     def setUp(self):
         super().setUp()
         icp = self.env['ir.config_parameter'].sudo()
         icp.set_param('website_api.revalidate_url', 'http://127.0.0.1:3000/api/revalidate')
         icp.set_param('website_api.revalidate_secret', 'test-secret')
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
-
-    def test_tags_accumulate_and_dedupe_within_one_transaction(self):
-        _register_revalidate(self.env, {'page:a'})
-        _register_revalidate(self.env, {'page:b', 'page:a'})
-        self.assertEqual(self.env.cr.postcommit.data[_DATA_KEY], {'page:a', 'page:b'})
-
-    def test_only_one_callback_is_registered_per_transaction(self):
-        before = len(self.env.cr.postcommit._funcs)
-        _register_revalidate(self.env, {'page:a'})
-        _register_revalidate(self.env, {'page:b'})
-        _register_revalidate(self.env, {'page:c'})
-        self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
-
-    def test_empty_tag_set_registers_nothing(self):
-        before = len(self.env.cr.postcommit._funcs)
-        _register_revalidate(self.env, set())
-        self.assertEqual(len(self.env.cr.postcommit._funcs), before)
-        self.assertNotIn(_DATA_KEY, self.env.cr.postcommit.data)
-
-    def test_unconfigured_target_is_a_no_op(self):
-        self.env['ir.config_parameter'].sudo().set_param('website_api.revalidate_url', '')
-        before = len(self.env.cr.postcommit._funcs)
-        _register_revalidate(self.env, {'page:a'})
-        self.assertEqual(len(self.env.cr.postcommit._funcs), before)
-
-
-@tagged('post_install', '-at_install')
-class TestPageRevalidationHooks(TransactionCase):
-
-    def setUp(self):
-        super().setUp()
-        icp = self.env['ir.config_parameter'].sudo()
-        icp.set_param('website_api.revalidate_url', 'http://127.0.0.1:3000/api/revalidate')
-        icp.set_param('website_api.revalidate_secret', 'test-secret')
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
-
-    def _pending(self):
-        return self.env.cr.postcommit.data.get(_DATA_KEY, set())
+        self._reset_pending()
 
     def test_create_queues_the_page_tag(self):
         # Since the draft/published split, creating an UNPUBLISHED page is
@@ -243,7 +165,7 @@ class TestPageRevalidationHooks(TransactionCase):
 
     def test_write_queues_both_old_and_new_slug(self):
         page = self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        self._reset_pending()
         page.write({'slug': 'a-renamed'})
         # The old URL's cache entry must be invalidated too, or it serves
         # forever. Since Slice 4: every public content change also purges the
@@ -253,18 +175,22 @@ class TestPageRevalidationHooks(TransactionCase):
 
     def test_unlink_queues_the_page_tag(self):
         page = self.env['website_api.block_page'].create({'name': 'A', 'slug': 'a'})
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        self._reset_pending()
         page.unlink()
         self.assertIn('page:a', self._pending())
 
     def test_bulk_write_emits_one_union_not_n_requests(self):
         Page = self.env['website_api.block_page']
         pages = Page.create([{'name': 'A', 'slug': 'a'}, {'name': 'B', 'slug': 'b'}])
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
-        before = len(self.env.cr.postcommit._funcs)
+        self._reset_pending()
         pages.write({'is_published': True})
-        self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
+        # 'sitemap' is queued once per page by the hook, so the coalescing is
+        # what makes this ONE row rather than two - and one row is what makes
+        # the drain send one request instead of N.
         self.assertEqual(self._pending(), {'page:a', 'page:b', 'sitemap'})
+        self.assertEqual(
+            self.env['website_api.revalidation_outbox'].search_count(
+                [('tag', '=', 'sitemap'), ('state', '=', 'pending')]), 1)
 
 
 @tagged('post_install', '-at_install')

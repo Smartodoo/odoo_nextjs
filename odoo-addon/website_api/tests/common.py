@@ -1,4 +1,7 @@
-"""Shared fixtures for the checkout suite.
+"""Shared test fixtures.
+
+Mostly the checkout suite, plus RevalidationProbe at the bottom, which every
+suite asserting on cache invalidation uses.
 
 Three things here are load-bearing and were learned the hard way:
 
@@ -172,3 +175,23 @@ class CheckoutCommon(HttpCase):
             '/api/v1/cart/lines', {'product_id': self.variant.id, 'quantity': qty})
         self.assertEqual(response.status_code, 200, response.text)
         return self.json_of(response)['data']['cart']
+
+
+class RevalidationProbe:
+    """Observe queued cache tags.
+
+    Before Slice 5b these assertions reached into `cr.postcommit.data` and
+    `cr.postcommit._funcs` - cursor internals - because the tags only existed
+    as a pending callback. They are rows in a table now, written in the same
+    transaction as the change, so a test can simply read them. That the
+    assertions got shorter is the point: the durability fix also removed a
+    layer of test coupling to Odoo's cursor implementation.
+    """
+
+    def _pending(self):
+        return set(self.env['website_api.revalidation_outbox'].search(
+            [('state', '=', 'pending')]).mapped('tag'))
+
+    def _reset_pending(self):
+        self.env['website_api.revalidation_outbox'].search(
+            [('state', '=', 'pending')]).unlink()

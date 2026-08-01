@@ -1,6 +1,6 @@
 from odoo.tests import HttpCase, TransactionCase, tagged
 
-from ..utils.revalidate import _DATA_KEY
+from .common import RevalidationProbe
 
 
 @tagged('post_install', '-at_install')
@@ -130,7 +130,7 @@ class TestRedirectEndpoint(HttpCase):
 
 
 @tagged('post_install', '-at_install')
-class TestProductRevalidationHooks(TransactionCase):
+class TestProductRevalidationHooks(RevalidationProbe, TransactionCase):
     """A product change in the ERP has to reach the ISR-cached storefront.
 
     /shop and /sitemap.xml are cached for an hour. Without these tags a newly
@@ -143,10 +143,7 @@ class TestProductRevalidationHooks(TransactionCase):
         icp = self.env['ir.config_parameter'].sudo()
         icp.set_param('website_api.revalidate_url', 'http://127.0.0.1:3100/api/revalidate')
         icp.set_param('website_api.revalidate_secret', 'test-secret')
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
-
-    def _pending(self):
-        return self.env.cr.postcommit.data.get(_DATA_KEY, set())
+        self._reset_pending()
 
     def test_creating_a_product_queues_the_listing_and_sitemap_tags(self):
         self.env['product.template'].create({'name': 'Reval Probe', 'is_published': True})
@@ -154,7 +151,7 @@ class TestProductRevalidationHooks(TransactionCase):
 
     def test_publishing_a_product_queues_its_own_tag_too(self):
         product = self.env['product.template'].create({'name': 'Reval Publish Probe'})
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        self._reset_pending()
         product.write({'is_published': True})
         self.assertLessEqual(
             {'product-list', 'sitemap', f'product:{product.id}'}, self._pending())
@@ -164,14 +161,19 @@ class TestProductRevalidationHooks(TransactionCase):
         # moves, accounting). Revalidating on those would POST to the frontend
         # on writes that cannot change a single rendered byte.
         product = self.env['product.template'].create({'name': 'Reval Quiet Probe'})
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
+        self._reset_pending()
         product.write({'description_purchase': 'internal note for buyers'})
         self.assertFalse(self._pending())
 
     def test_bulk_write_emits_one_union_not_n_requests(self):
         Template = self.env['product.template']
         products = Template.create([{'name': 'Reval Bulk A'}, {'name': 'Reval Bulk B'}])
-        self.env.cr.postcommit.data.pop(_DATA_KEY, None)
-        before = len(self.env.cr.postcommit._funcs)
+        self._reset_pending()
         products.write({'is_published': True})
-        self.assertEqual(len(self.env.cr.postcommit._funcs) - before, 1)
+        # Both products queue 'product-list' and 'sitemap'. The partial unique
+        # index collapses each to ONE row, which is what makes the cron send a
+        # single request instead of one per record.
+        outbox = self.env['website_api.revalidation_outbox']
+        for tag in ('product-list', 'sitemap'):
+            self.assertEqual(
+                outbox.search_count([('tag', '=', tag), ('state', '=', 'pending')]), 1)
