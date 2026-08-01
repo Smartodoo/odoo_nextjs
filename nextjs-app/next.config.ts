@@ -4,6 +4,22 @@ const ODOO_API_BASE = process.env.ODOO_API_BASE ?? "http://127.0.0.1:8069";
 
 const nextConfig: NextConfig = {
   /**
+   * Opt in ONLY when REDIS_URL is set. A developer without Redis running must
+   * still get a working `next dev`/`next build`, and silently falling back to
+   * the per-process cache in production is exactly the failure this handler
+   * exists to prevent — so the deploy checklist asserts the variable is set.
+   *
+   * `cacheMaxMemorySize: 0` disables the in-memory layer in FRONT of the
+   * handler; without it an instance can still answer from its own memory after
+   * another instance purged Redis, which is the bug this whole task is about.
+   */
+  ...(process.env.REDIS_URL
+    ? {
+        cacheHandler: require.resolve("./cache-handler.js"),
+        cacheMaxMemorySize: 0,
+      }
+    : {}),
+  /**
    * The client islands fetch /api/v1/* SAME-ORIGIN on purpose: that is the only
    * way the browser sends Odoo's session cookie, so record rules and the
    * customer's pricelist apply to the price and stock they see.
