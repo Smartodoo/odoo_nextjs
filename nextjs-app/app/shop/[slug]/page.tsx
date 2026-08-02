@@ -70,23 +70,39 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8">
+    <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
       {/* jsonLdScript, never JSON.stringify: a product NAMED "</script>..."
           would otherwise close this element and run as HTML. */}
       <script type="application/ld+json"
               dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />
-      <h1 className="text-3xl font-bold" data-testid="product-name">{product.name}</h1>
-      {product.description ? <p className="mt-4 text-gray-700">{product.description}</p> : null}
-      <div className="mt-6">
-        <PriceIsland
-          productId={product.id}
-          fallback={product.list_price}
-          fallbackCurrency={product.currency}
-        />
-        <StockIsland productId={product.id} />
-        {product.default_combination.product_id ? (
-          <AddToCartIsland productId={product.default_combination.product_id} />
-        ) : null}
+      <div className="grid gap-10 md:grid-cols-2">
+        <div className="overflow-hidden rounded-2xl border border-black/5"
+          style={{ backgroundColor: 'var(--o-cc2-bg)' }}>
+          {/* Plain <img>, same as ProductGrid: the src is Odoo's own
+              /web/image path (proxied by the rewrite), which next/image
+              cannot optimise without a remote-pattern carve-out. */}
+          <img
+            src={product.image}
+            alt={product.name}
+            className="aspect-square w-full object-contain p-6"
+            data-testid="product-image"
+          />
+        </div>
+        <div>
+          <h1 className="text-3xl font-bold" data-testid="product-name">{product.name}</h1>
+          {product.description ? <p className="mt-4 opacity-70">{product.description}</p> : null}
+          <div className="mt-6">
+            <PriceIsland
+              productId={product.id}
+              fallback={product.list_price}
+              fallbackCurrency={product.currency}
+            />
+            <StockIsland productId={product.id} />
+            {product.default_combination.product_id ? (
+              <AddToCartIsland productId={product.default_combination.product_id} />
+            ) : null}
+          </div>
+        </div>
       </div>
     </main>
   );

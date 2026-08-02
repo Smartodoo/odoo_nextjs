@@ -51,6 +51,13 @@ test.beforeAll(async () => {
   // teardown restores that state.
   themeIds = await callKw<number[]>(odoo, 'website_api.theme', 'search', [[]]);
   if (themeIds.length) await callKw(odoo, 'website_api.theme', 'unlink', [themeIds]);
+  // The suite BUILDS before this hook runs, so pages were prerendered with
+  // whatever theme was published at build time - e.g. the dark preset a
+  // developer just tried in /editor/theme, which happens to be this spec's
+  // TARGET colour and turns "did it change" into a coin toss. Purge the tag
+  // through the real outbox so the first measurement is the default theme.
+  await callKw(odoo, 'website_api.revalidation_outbox', 'enqueue', [['theme']]);
+  await drainRevalidationOutbox(odoo);
 });
 
 test.afterAll(async () => {

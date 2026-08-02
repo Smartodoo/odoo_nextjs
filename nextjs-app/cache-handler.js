@@ -31,6 +31,9 @@
  * must make the site slow, not broken — Next will simply re-render.
  */
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- this file
+// is resolved by Next OUTSIDE the bundle (next.config.ts require.resolve) and
+// must stay CommonJS; ESM here breaks the cacheHandler contract.
 const { createClient } = require('redis');
 
 const PREFIX = process.env.ISR_CACHE_PREFIX || 'isr';

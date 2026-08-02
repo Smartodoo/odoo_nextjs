@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { OdooApiError } from '@/lib/odoo';
+import { formatEventRange } from '@/lib/date';
 import { getEvent, idFromSlug } from '@/lib/content';
 import Prose from '@/components/blocks/Prose';
 import EventSeatsIsland from '@/components/EventSeatsIsland';
@@ -35,7 +36,7 @@ export default async function EventPage({ params }: Props) {
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
       <p className="text-sm opacity-60">
-        {event.date_begin} → {event.date_end} ({event.date_tz})
+        {formatEventRange(event.date_begin, event.date_end, event.date_tz)}
       </p>
       <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }} data-testid="event-title">
         {event.name}

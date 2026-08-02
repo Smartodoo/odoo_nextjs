@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import AccountTabs from '../../components/portal/AccountTabs';
 
 /**
  * force-dynamic on the whole /account subtree.
@@ -11,30 +11,14 @@ import Link from 'next/link';
  */
 export const dynamic = 'force-dynamic';
 
-const TABS = [
-  { href: '/account/orders', label: 'Orders' },
-  { href: '/account/quotations', label: 'Quotations' },
-  { href: '/account/invoices', label: 'Invoices' },
-];
-
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main
-      data-testid="account-shell"
-      style={{ maxWidth: 960, margin: '0 auto', padding: '2rem 1rem' }}
-    >
-      <h1>Your account</h1>
-      <nav style={{ display: 'flex', gap: '1rem', margin: '1rem 0 2rem' }}>
-        {TABS.map((tab) => (
-          // prefetch={false}: these links sit in persistent chrome, and a
-          // prefetching <Link> there fires RSC requests that never settle,
-          // which hangs any Playwright wait on networkidle.
-          <Link key={tab.href} href={tab.href} prefetch={false}>
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
-      {children}
+    <main data-testid="account-shell" className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
+      <div className="mt-6">
+        <AccountTabs />
+      </div>
+      <div className="mt-8">{children}</div>
     </main>
   );
 }
