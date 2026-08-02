@@ -3,6 +3,12 @@ import type { NextConfig } from "next";
 const ODOO_API_BASE = process.env.ODOO_API_BASE ?? "http://127.0.0.1:8069";
 
 const nextConfig: NextConfig = {
+  // DEV ONLY (ignored by `next build`/`next start`): Next 16's dev server
+  // refuses hydration assets to origins it does not know, so a page opened
+  // via 127.0.0.1 or the LAN address renders but never hydrates - buttons
+  // stay dead with no error. Odoo's website_api.allowed_origins must list
+  // the same origins or mutations 403 as origin_rejected.
+  allowedDevOrigins: ["127.0.0.1", "192.168.28.5"],
   /**
    * Opt in ONLY when REDIS_URL is set. A developer without Redis running must
    * still get a working `next dev`/`next build`, and silently falling back to
