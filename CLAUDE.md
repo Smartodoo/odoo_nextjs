@@ -76,6 +76,7 @@ nextjs-app/cache-handler.js    Redis ISR cache (cacheHandler SINGULAR; see 5b go
 deploy/                   nginx.conf.example, odoo.prod.conf.example, systemd/, openapi.yaml,
                           RUNBOOK.md (deploy order, rotation, multi-worker sign-off, the
                           not-verified list), scripts/throttle-probe.sh
+docs/architecture.md      the one-page system diagram + the four load-bearing flows
 docs/superpowers/{specs,plans}/
 ```
 
