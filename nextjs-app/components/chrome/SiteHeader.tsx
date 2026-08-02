@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import AccountLink from '@/components/AccountLink';
 import MiniCart from '@/components/MiniCart';
 import type { ThemeTokens } from '@/lib/theme';
 
@@ -46,7 +47,7 @@ export default function SiteHeader({ tokens }: { tokens: ThemeTokens }) {
           <nav className="flex items-center gap-6 text-sm">
             <NavLinks />
             <MiniCart />
-            <Link href="/login" prefetch={false} data-testid="nav-login">Sign in</Link>
+            <AccountLink />
           </nav>
         </div>
       </header>
@@ -60,7 +61,7 @@ export default function SiteHeader({ tokens }: { tokens: ThemeTokens }) {
           <nav className="flex items-center gap-4">
             <NavLinks />
             <MiniCart />
-            <Link href="/login" prefetch={false} data-testid="nav-login">Sign in</Link>
+            <AccountLink />
           </nav>
         </div>
       </header>
@@ -73,7 +74,7 @@ export default function SiteHeader({ tokens }: { tokens: ThemeTokens }) {
         <nav className="flex items-center gap-4 text-sm sm:gap-6">
           <NavLinks />
           <MiniCart />
-          <Link href="/login" prefetch={false} data-testid="nav-login">Sign in</Link>
+          <AccountLink />
         </nav>
       </div>
     </header>
