@@ -22,3 +22,6 @@ data_dir/
 
 # OS
 .DS_Store
+
+# Superpowers visual-companion sessions
+.superpowers/
