@@ -25,6 +25,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
+  // REFUSE to purge what cannot be rebuilt. revalidateTag with expire: 0
+  // DELETES the entry (deliberate - an unpublish must bite immediately), so a
+  // purge landing while Odoo is down would destroy the last good copy and the
+  // page 500s until Odoo returns - measured, not theoretical: kill Odoo, purge
+  // page:home, and every request answers Next's error page. Answering 503 here
+  // instead hands the purge back to the outbox, whose retry cap redelivers it
+  // once Odoo is reachable. The stale page keeps serving meanwhile, which is
+  // exactly what a visitor should see during an ERP incident.
+  try {
+    const health = await fetch(`${process.env.ODOO_API_BASE ?? 'http://127.0.0.1:8069'}/web/health`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!health.ok) throw new Error(`health ${health.status}`);
+  } catch {
+    log('warn', request, 'revalidate deferred: odoo unreachable, keeping the stale copy');
+    return NextResponse.json({ error: 'odoo_unreachable' }, { status: 503 });
+  }
+
   const { tags } = (await request.json()) as { tags?: string[] };
   if (!Array.isArray(tags) || tags.length === 0) {
     log('warn', request, 'revalidate rejected: no tags supplied');

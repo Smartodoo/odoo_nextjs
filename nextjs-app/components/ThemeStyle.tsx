@@ -28,9 +28,17 @@ export async function themeStyle(): Promise<{ style: Record<string, string>; tok
     }
   }
   if (document == null) {
-    const published = await odooFetch<{ tokens: unknown }>(
-      '/api/v1/theme', { tags: ['theme'], revalidate: 3600 });
-    document = published.tokens;
+    try {
+      const published = await odooFetch<{ tokens: unknown }>(
+        '/api/v1/theme', { tags: ['theme'], revalidate: 3600 });
+      document = published.tokens;
+    } catch {
+      // Odoo unreachable and no cached copy: render the DEFAULT theme rather
+      // than 500 every dynamic page (cart, account) during an ERP incident.
+      // ISR pages are unaffected - their page fetch throws first, so the
+      // revalidation aborts and the stale copy keeps serving.
+      document = null; // parseTheme(null) -> DEFAULT_THEME
+    }
   }
   const tokens = parseTheme(document);
   return { style: resolveCssVariables(tokens), tokens };
