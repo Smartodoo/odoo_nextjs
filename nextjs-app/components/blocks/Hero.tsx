@@ -58,7 +58,7 @@ export default function Hero(props: BlockProps<'hero'>) {
                 prefetch={false}
                 className="link-editorial text-sm font-medium"
               >
-                {props.secondary_cta.label} →
+                {props.secondary_cta.label} <span aria-hidden>→</span>
               </Link>
             )}
           </div>

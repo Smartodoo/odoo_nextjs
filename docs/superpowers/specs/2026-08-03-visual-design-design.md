@@ -95,3 +95,4 @@ Per phase: Odoo unit suite (`--test-tags /website_api`, server stopped) + full P
 - Kickers are **optional props**, not derived text — blocks without one render no kicker; no content migration.
 - Stats/CTA remain the only default-dark bands (light-dominant decision); the editor can still assign any cc to any surface the theme system already controls.
 - Editor UI restyling is out of scope; `BlockPropsForm` only gains the kicker field.
+- Implementation note: `--theme-border` is ONE global `color-mix(in srgb, currentColor 15%, transparent)` rather than the per-cc `--o-ccN-text 14%` variants the body text sketched — currentColor self-adapts per surface, which supersedes the per-cc enumeration. Do not "fix" it back.

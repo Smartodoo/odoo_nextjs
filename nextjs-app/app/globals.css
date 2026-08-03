@@ -155,38 +155,40 @@ h1, h2, h3, h4 {
    keep py-10. Headings are serif via --theme-font-headings; the kicker is
    the sans counterpoint above them.
    -------------------------------------------------------------------------- */
-.kicker {
-  font-family: var(--theme-font-body, system-ui, sans-serif);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, currentColor 55%, transparent);
-}
+@layer components {
+  .kicker {
+    font-family: var(--theme-font-body, system-ui, sans-serif);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: color-mix(in srgb, currentColor 55%, transparent);
+  }
 
-.link-editorial {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  transition: text-decoration-color 0.15s;
-}
-.link-editorial:hover { text-decoration-color: currentColor; }
+  .link-editorial {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+    text-decoration-thickness: 1px;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    transition: text-decoration-color 0.15s;
+  }
+  .link-editorial:hover { text-decoration-color: currentColor; }
 
-.input-theme,
-.select-theme {
-  width: 100%;
-  border-radius: var(--theme-radius, 0.5rem);
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  background: transparent;
-  padding: 0.5rem 0.75rem;
-  font-size: 0.875rem;
-  color: inherit;
-  outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-.input-theme:focus,
-.select-theme:focus {
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);
+  .input-theme,
+  .select-theme {
+    width: 100%;
+    border-radius: var(--theme-radius, 0.5rem);
+    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    background: transparent;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: inherit;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .input-theme:focus,
+  .select-theme:focus {
+    border-color: var(--brand);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);
+  }
 }

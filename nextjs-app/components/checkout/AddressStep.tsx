@@ -77,7 +77,7 @@ export default function AddressStep({
                className="input-theme mt-1" data-testid="address-street" />
       </label>
       <label className="block">
-        Street 2 <span className="text-sm text-gray-500">(optional)</span>
+        Street 2 <span className="text-sm opacity-60">(optional)</span>
         <input name="street2" type="text" autoComplete="shipping address-line2"
                defaultValue={address?.street2 ?? ''}
                className="input-theme mt-1" data-testid="address-street2" />
@@ -104,13 +104,13 @@ export default function AddressStep({
                  className="input-theme mt-1" data-testid="address-country" />
         </label>
         <label className="block">
-          State id <span className="text-sm text-gray-500">(optional)</span>
+          State id <span className="text-sm opacity-60">(optional)</span>
           <input name="state_id" type="number" min={1} step={1} inputMode="numeric"
                  className="input-theme mt-1" data-testid="address-state" />
         </label>
       </div>
       <label className="block">
-        Phone <span className="text-sm text-gray-500">(optional)</span>
+        Phone <span className="text-sm opacity-60">(optional)</span>
         <input name="phone" type="tel" autoComplete="shipping tel"
                defaultValue={address?.phone ?? ''}
                className="input-theme mt-1" data-testid="address-phone" />

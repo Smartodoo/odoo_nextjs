@@ -58,7 +58,7 @@ function StepSection({
         ) : null}
       </div>
       {done && !active ? (
-        <p className="mt-1 text-sm text-gray-600" data-testid={`${testId}-done`}>{doneLabel}</p>
+        <p className="mt-1 text-sm opacity-70" data-testid={`${testId}-done`}>{doneLabel}</p>
       ) : null}
       {active ? <div className="mt-3">{children}</div> : null}
     </section>

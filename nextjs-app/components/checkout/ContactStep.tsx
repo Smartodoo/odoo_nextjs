@@ -76,7 +76,7 @@ export default function ContactStep({
                className="input-theme mt-1" data-testid="contact-email" />
       </label>
       <label className="block">
-        Name <span className="text-sm text-gray-500">(optional)</span>
+        Name <span className="text-sm opacity-60">(optional)</span>
         <input name="name" type="text" autoComplete="name"
                defaultValue={summary.contact.name}
                className="input-theme mt-1" data-testid="contact-name" />
