@@ -68,32 +68,32 @@ export default function AddressStep({
         Full name
         <input name="name" type="text" required autoComplete="shipping name"
                defaultValue={address?.name ?? summary.contact.name}
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="address-name" />
+               className="input-theme mt-1" data-testid="address-name" />
       </label>
       <label className="block">
         Street
         <input name="street" type="text" required autoComplete="shipping address-line1"
                defaultValue={address?.street ?? ''}
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="address-street" />
+               className="input-theme mt-1" data-testid="address-street" />
       </label>
       <label className="block">
         Street 2 <span className="text-sm text-gray-500">(optional)</span>
         <input name="street2" type="text" autoComplete="shipping address-line2"
                defaultValue={address?.street2 ?? ''}
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="address-street2" />
+               className="input-theme mt-1" data-testid="address-street2" />
       </label>
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           City
           <input name="city" type="text" required autoComplete="shipping address-level2"
                  defaultValue={address?.city ?? ''}
-                 className="mt-1 w-full rounded border px-3 py-2" data-testid="address-city" />
+                 className="input-theme mt-1" data-testid="address-city" />
         </label>
         <label className="block">
           ZIP
           <input name="zip" type="text" required autoComplete="shipping postal-code"
                  defaultValue={address?.zip ?? ''}
-                 className="mt-1 w-full rounded border px-3 py-2" data-testid="address-zip" />
+                 className="input-theme mt-1" data-testid="address-zip" />
         </label>
       </div>
       <div className="grid grid-cols-2 gap-3">
@@ -101,19 +101,19 @@ export default function AddressStep({
           Country id
           <input name="country_id" type="number" required min={1} step={1} inputMode="numeric"
                  defaultValue={address?.country_id ?? ''}
-                 className="mt-1 w-full rounded border px-3 py-2" data-testid="address-country" />
+                 className="input-theme mt-1" data-testid="address-country" />
         </label>
         <label className="block">
           State id <span className="text-sm text-gray-500">(optional)</span>
           <input name="state_id" type="number" min={1} step={1} inputMode="numeric"
-                 className="mt-1 w-full rounded border px-3 py-2" data-testid="address-state" />
+                 className="input-theme mt-1" data-testid="address-state" />
         </label>
       </div>
       <label className="block">
         Phone <span className="text-sm text-gray-500">(optional)</span>
         <input name="phone" type="tel" autoComplete="shipping tel"
                defaultValue={address?.phone ?? ''}
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="address-phone" />
+               className="input-theme mt-1" data-testid="address-phone" />
       </label>
       <button type="submit" disabled={busy}
               className="btn-theme-primary px-4 py-2 disabled:opacity-50"

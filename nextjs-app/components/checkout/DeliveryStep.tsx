@@ -64,7 +64,7 @@ export default function DeliveryStep({
       <legend className="sr-only">Delivery method</legend>
       {methods.map((method) => (
         <label key={method.carrier_id}
-               className="flex items-center gap-3 rounded border px-3 py-2"
+               className="flex items-center gap-3 rounded border border-hairline px-3 py-2 transition hover:border-current"
                data-testid={`delivery-method-${method.carrier_id}`}>
           <input
             type="radio"

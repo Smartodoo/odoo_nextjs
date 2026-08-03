@@ -13,7 +13,7 @@ export default function CheckoutSummaryPanel({ summary }: { summary: Summary }) 
   const productLines = summary.lines.filter((line) => !line.is_delivery);
 
   return (
-    <aside className="h-fit rounded border p-4" data-testid="checkout-summary">
+    <aside className="h-fit rounded-2xl border border-hairline p-5" data-testid="checkout-summary">
       <h2 className="mb-3 font-semibold">Order {summary.order_ref}</h2>
       <ul className="space-y-2">
         {productLines.map((line) => (
@@ -25,7 +25,7 @@ export default function CheckoutSummaryPanel({ summary }: { summary: Summary }) 
           </li>
         ))}
       </ul>
-      <dl className="mt-4 space-y-1 border-t pt-3">
+      <dl className="mt-4 space-y-1 border-t border-hairline pt-3">
         <div className="flex justify-between">
           <dt>Subtotal</dt>
           <dd data-testid="checkout-subtotal">{summary.amount_untaxed}</dd>

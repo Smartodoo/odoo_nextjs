@@ -45,9 +45,9 @@ function StepSection({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded border p-4" data-testid={testId}>
+    <section className="border-t border-hairline pt-5 pb-1" data-testid={testId}>
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold">
+        <h2 className="kicker mb-3">
           {index}. {title}
         </h2>
         {done && !active && onEdit ? (

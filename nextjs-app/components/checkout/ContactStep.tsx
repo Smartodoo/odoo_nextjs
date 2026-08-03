@@ -73,13 +73,13 @@ export default function ContactStep({
         {/* Genuinely an email (unlike the login identifier), so type="email" is correct. */}
         <input name="email" type="email" required autoComplete="email"
                defaultValue={summary.contact.email}
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="contact-email" />
+               className="input-theme mt-1" data-testid="contact-email" />
       </label>
       <label className="block">
         Name <span className="text-sm text-gray-500">(optional)</span>
         <input name="name" type="text" autoComplete="name"
                defaultValue={summary.contact.name}
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="contact-name" />
+               className="input-theme mt-1" data-testid="contact-name" />
       </label>
       <button type="submit" disabled={busy}
               className="btn-theme-primary px-4 py-2 disabled:opacity-50"
