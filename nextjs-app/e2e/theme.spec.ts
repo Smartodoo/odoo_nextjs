@@ -102,9 +102,16 @@ test('publishing a preset restyles the public site; a draft alone does not', asy
   expect(await headerBg(publicPage)).toBe('rgb(25, 26, 30)');
   // default-light-2's o-color-2 is #FFE2EF. The selected secondary fill
   // style must reach the public CSS independently from the primary style.
-  expect(await publicPage.locator('.btn-theme-secondary').first().evaluate(
-    (element) => getComputedStyle(element).backgroundColor,
-  )).toBe('rgb(255, 226, 239)');
+  // Asserted on the tokens rather than a rendered button: page content is
+  // editor-owned now and no block is guaranteed to carry a secondary
+  // button — but the variable and the <body> attribute the buttons consume
+  // must be present for ANY page that renders one.
+  expect(await publicPage.evaluate(() =>
+    getComputedStyle(document.documentElement).getPropertyValue('--o-cc1-btn-secondary').trim(),
+  )).toBe('#FFE2EF');
+  expect(await publicPage.evaluate(() =>
+    document.body.getAttribute('data-btn-secondary-style'),
+  )).toBe('fill');
   await anonymous.close();
 });
 

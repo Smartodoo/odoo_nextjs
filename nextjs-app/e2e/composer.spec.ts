@@ -150,8 +150,14 @@ test.describe('as an editor', () => {
     // editor-slug lives on the /editor PICKER, not the shell — assert what
     // this page actually renders.
     await expect(page.getByTestId('editor-version')).toContainText('published');
-    // The seed is 12 blocks opening with the hero.
-    await expect(page.getByTestId('block-card')).toHaveCount(12);
+    // The homepage is LIVE content the editor changes at will, so the spec
+    // must not pin a block count. Assert against the draft the API serves:
+    // every block the server holds gets a card, and there is at least one.
+    const draft = await page.request.get('/api/v1/pages/home/draft');
+    const body = await draft.json();
+    const blockCount = body.data.draft.blocks.length;
+    expect(blockCount).toBeGreaterThan(0);
+    await expect(page.getByTestId('block-card')).toHaveCount(blockCount);
     // Case-insensitive: the card shows a humanised label ("Hero"), not the
     // raw block type key.
     await expect(page.getByTestId('block-type').first()).toContainText(/hero/i);
@@ -176,7 +182,11 @@ test.describe('as an editor', () => {
   });
 
   test('a draft edit does NOT change the public page until publish', async ({ page }) => {
-    await page.getByTestId('block-edit').first().click();
+    // The previous spec reorders and SAVES, so "first block" is whatever the
+    // swap left there — not guaranteed to have a Title field. Edit the hero
+    // specifically, wherever it now sits.
+    const heroCard = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
+    await heroCard.getByTestId('block-edit').click();
     await expect(page.getByTestId('block-form')).toBeVisible();
 
     const marker = `E2E Draft Only ${Date.now()}`;
