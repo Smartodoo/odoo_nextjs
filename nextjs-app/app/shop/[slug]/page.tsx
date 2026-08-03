@@ -76,7 +76,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
       <script type="application/ld+json"
               dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />
       <div className="grid gap-10 md:grid-cols-2">
-        <div className="overflow-hidden rounded-2xl border border-black/5"
+        <div className="overflow-hidden rounded-2xl border border-hairline"
           style={{ backgroundColor: 'var(--o-cc2-bg)' }}>
           {/* Plain <img>, same as ProductGrid: the src is Odoo's own
               /web/image path (proxied by the rewrite), which next/image
@@ -89,9 +89,9 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           />
         </div>
         <div>
-          <h1 className="text-3xl font-bold" data-testid="product-name">{product.name}</h1>
+          <h1 className="text-3xl font-medium tracking-tight sm:text-4xl" data-testid="product-name">{product.name}</h1>
           {product.description ? <p className="mt-4 opacity-70">{product.description}</p> : null}
-          <div className="mt-6">
+          <div className="mt-8 border-t border-hairline pt-6">
             <PriceIsland
               productId={product.id}
               fallback={product.list_price}

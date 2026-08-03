@@ -17,9 +17,12 @@ export default async function ShopPage() {
 
   return (
     <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <header className="mb-8 flex items-baseline justify-between border-b border-black/10 pb-6">
-        <h1 className="text-3xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Shop</h1>
-        <p className="text-sm opacity-60">
+      <header className="mb-10 flex items-end justify-between border-b border-hairline pb-8">
+        <div>
+          <p className="kicker mb-3">The catalog</p>
+          <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Shop</h1>
+        </div>
+        <p className="kicker">
           {items.length} {items.length === 1 ? 'product' : 'products'}
         </p>
       </header>
@@ -51,11 +54,11 @@ export default async function ShopPage() {
                     className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-105"
                   />
                 </div>
-                <h2 className="mt-4 text-sm font-medium group-hover:underline group-hover:underline-offset-4">
+                <h2 className="mt-4 font-heading text-sm font-medium group-hover:underline group-hover:underline-offset-4">
                   {product.name}
                 </h2>
                 {/* Anonymous list price only - the shared cache must stay anonymous. */}
-                <p className="mt-1 text-sm opacity-60">
+                <p className="kicker mt-1">
                   {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>
