@@ -176,6 +176,7 @@ _CTA_REQUIRED = _object({'label': _string(80), 'href': _href})
 
 REGISTRY = {
     'hero': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200),
         'subtitle': _string(500, required=False),
         'primary_cta': _CTA,
@@ -185,18 +186,21 @@ REGISTRY = {
     }),
     'rich_text': _object({'html': _html(50_000)}),
     'columns': _object({
+        'kicker': _string(80, required=False),
         'columns': _array(_object({
             'heading': _string(120, required=False),
             'html': _html(10_000),
         }), 1, 4),
     }),
     'image_text': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200),
         'html': _html(10_000),
         'image': _image,
         'side': _enum('left', 'right'),
     }),
     'feature_grid': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200, required=False),
         'items': _array(_object({
             'icon': _string(8, required=False),  # an emoji, not markup
@@ -212,12 +216,14 @@ REGISTRY = {
         }), 1, 12),
     }),
     'stats': _object({
+        'kicker': _string(80, required=False),
         'items': _array(_object({
             'value': _string(40),
             'label': _string(120),
         }), 1, 8),
     }),
     'testimonials': _object({
+        'kicker': _string(80, required=False),
         'items': _array(_object({
             'quote': _string(600),
             'author': _string(120),
@@ -225,6 +231,7 @@ REGISTRY = {
         }), 1, 6),
     }),
     'pricing_table': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200, required=False),
         # price is marketing COPY (a string), never arithmetic: the
         # pricing oracle stays in Odoo, per the locked decision.
@@ -238,6 +245,7 @@ REGISTRY = {
         }), 1, 4),
     }),
     'faq': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200, required=False),
         'items': _array(_object({
             'q': _string(300),
@@ -245,16 +253,19 @@ REGISTRY = {
         }), 1, 20),
     }),
     'cta': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200),
         'text': _string(500, required=False),
         'button': _CTA_REQUIRED,
     }),
     'product_grid': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200, required=False),
         'limit': _int_range(1, 12, 8),
         'category_id': _int_range(1, 2**31 - 1, None),
     }),
     'newsletter': _object({
+        'kicker': _string(80, required=False),
         'title': _string(200, required=False),
         'text': _string(500, required=False),
     }),

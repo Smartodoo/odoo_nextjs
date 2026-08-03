@@ -125,3 +125,34 @@ class TestBlockValidation(TransactionCase):
             {'id': 'ok', 'type': 'hero', 'props': {'title': 'Keep'}}])
         self.assertEqual(len(kept['blocks']), 1)
         self.assertEqual(kept['schema_version'], 1)
+
+    def test_kicker_is_optional_and_kept(self):
+        cleaned = validate_content(self.env, self._content({
+            'id': 'k1', 'type': 'cta',
+            'props': {'title': 'T', 'kicker': 'SINCE 2014',
+                      'button': {'label': 'Go', 'href': '/shop'}},
+        }))
+        self.assertEqual(cleaned['blocks'][0]['props']['kicker'], 'SINCE 2014')
+
+    def test_kicker_absent_reads_as_empty(self):
+        cleaned = validate_content(self.env, self._content({
+            'id': 'k2', 'type': 'cta',
+            'props': {'title': 'T',
+                      'button': {'label': 'Go', 'href': '/shop'}},
+        }))
+        self.assertEqual(cleaned['blocks'][0]['props']['kicker'], '')
+
+    def test_kicker_over_cap_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            validate_content(self.env, self._content({
+                'id': 'k3', 'type': 'cta',
+                'props': {'title': 'T', 'kicker': 'x' * 81,
+                          'button': {'label': 'Go', 'href': '/shop'}},
+            }))
+
+    def test_kicker_is_not_accepted_on_rich_text(self):
+        with self.assertRaises(ValidationError):
+            validate_content(self.env, self._content({
+                'id': 'k4', 'type': 'rich_text',
+                'props': {'html': '<p>x</p>', 'kicker': 'NOPE'},
+            }))
