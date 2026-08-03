@@ -96,6 +96,13 @@ export default function BlockPropsForm({
       return (
         <div className="space-y-4">
           <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
+          <TextField
             label="Title"
             name="title"
             value={str(props, 'title')}
@@ -152,36 +159,52 @@ export default function BlockPropsForm({
 
     case 'columns':
       return (
-        <ListField<Props>
-          label="Columns"
-          name="columns"
-          items={rows(props, 'columns')}
-          max={4}
-          create={() => ({ heading: 'New column', html: '<p>Text.</p>' })}
-          onChange={(next) => setRows('columns', next)}
-          render={(item, update) => (
-            <div className="space-y-3">
-              <TextField
-                label="Heading"
-                name="heading"
-                value={str(item, 'heading')}
-                maxLength={120}
-                onChange={(value) => update({ ...item, heading: value })}
-              />
-              <TiptapField
-                label="Text"
-                name="column-html"
-                value={str(item, 'html')}
-                onChange={(value) => update({ ...item, html: value })}
-              />
-            </div>
-          )}
-        />
+        <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
+          <ListField<Props>
+            label="Columns"
+            name="columns"
+            items={rows(props, 'columns')}
+            max={4}
+            create={() => ({ heading: 'New column', html: '<p>Text.</p>' })}
+            onChange={(next) => setRows('columns', next)}
+            render={(item, update) => (
+              <div className="space-y-3">
+                <TextField
+                  label="Heading"
+                  name="heading"
+                  value={str(item, 'heading')}
+                  maxLength={120}
+                  onChange={(value) => update({ ...item, heading: value })}
+                />
+                <TiptapField
+                  label="Text"
+                  name="column-html"
+                  value={str(item, 'html')}
+                  onChange={(value) => update({ ...item, html: value })}
+                />
+              </div>
+            )}
+          />
+        </div>
       );
 
     case 'image_text':
       return (
         <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
           <TextField
             label="Title"
             name="title"
@@ -217,6 +240,13 @@ export default function BlockPropsForm({
     case 'feature_grid':
       return (
         <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
           <TextField
             label="Title"
             name="title"
@@ -302,76 +332,101 @@ export default function BlockPropsForm({
 
     case 'stats':
       return (
-        <ListField<Props>
-          label="Stats"
-          name="items"
-          items={rows(props, 'items')}
-          max={8}
-          create={() => ({ value: '0', label: 'New stat' })}
-          onChange={(next) => setRows('items', next)}
-          render={(item, update) => (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <TextField
-                label="Value"
-                name="stat-value"
-                value={str(item, 'value')}
-                maxLength={40}
-                onChange={(value) => update({ ...item, value })}
-              />
-              <TextField
-                label="Label"
-                name="stat-label"
-                value={str(item, 'label')}
-                maxLength={120}
-                onChange={(value) => update({ ...item, label: value })}
-              />
-            </div>
-          )}
-        />
+        <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
+          <ListField<Props>
+            label="Stats"
+            name="items"
+            items={rows(props, 'items')}
+            max={8}
+            create={() => ({ value: '0', label: 'New stat' })}
+            onChange={(next) => setRows('items', next)}
+            render={(item, update) => (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextField
+                  label="Value"
+                  name="stat-value"
+                  value={str(item, 'value')}
+                  maxLength={40}
+                  onChange={(value) => update({ ...item, value })}
+                />
+                <TextField
+                  label="Label"
+                  name="stat-label"
+                  value={str(item, 'label')}
+                  maxLength={120}
+                  onChange={(value) => update({ ...item, label: value })}
+                />
+              </div>
+            )}
+          />
+        </div>
       );
 
     case 'testimonials':
       return (
-        <ListField<Props>
-          label="Quotes"
-          name="items"
-          items={rows(props, 'items')}
-          max={6}
-          create={() => ({ quote: 'A short quote.', author: 'Name', role: '' })}
-          onChange={(next) => setRows('items', next)}
-          render={(item, update) => (
-            <div className="space-y-3">
-              <TextAreaField
-                label="Quote"
-                name="quote"
-                value={str(item, 'quote')}
-                maxLength={600}
-                onChange={(value) => update({ ...item, quote: value })}
-              />
-              <div className="grid gap-3 sm:grid-cols-2">
-                <TextField
-                  label="Author"
-                  name="author"
-                  value={str(item, 'author')}
-                  maxLength={120}
-                  onChange={(value) => update({ ...item, author: value })}
+        <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
+          <ListField<Props>
+            label="Quotes"
+            name="items"
+            items={rows(props, 'items')}
+            max={6}
+            create={() => ({ quote: 'A short quote.', author: 'Name', role: '' })}
+            onChange={(next) => setRows('items', next)}
+            render={(item, update) => (
+              <div className="space-y-3">
+                <TextAreaField
+                  label="Quote"
+                  name="quote"
+                  value={str(item, 'quote')}
+                  maxLength={600}
+                  onChange={(value) => update({ ...item, quote: value })}
                 />
-                <TextField
-                  label="Role"
-                  name="role"
-                  value={str(item, 'role')}
-                  maxLength={120}
-                  onChange={(value) => update({ ...item, role: value })}
-                />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <TextField
+                    label="Author"
+                    name="author"
+                    value={str(item, 'author')}
+                    maxLength={120}
+                    onChange={(value) => update({ ...item, author: value })}
+                  />
+                  <TextField
+                    label="Role"
+                    name="role"
+                    value={str(item, 'role')}
+                    maxLength={120}
+                    onChange={(value) => update({ ...item, role: value })}
+                  />
+                </div>
               </div>
-            </div>
-          )}
-        />
+            )}
+          />
+        </div>
       );
 
     case 'pricing_table':
       return (
         <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
           <TextField
             label="Title"
             name="title"
@@ -449,6 +504,13 @@ export default function BlockPropsForm({
       return (
         <div className="space-y-4">
           <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
+          <TextField
             label="Title"
             name="title"
             value={str(props, 'title')}
@@ -487,6 +549,13 @@ export default function BlockPropsForm({
       return (
         <div className="space-y-4">
           <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
+          <TextField
             label="Title"
             name="title"
             value={str(props, 'title')}
@@ -514,6 +583,13 @@ export default function BlockPropsForm({
     case 'product_grid':
       return (
         <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
           <TextField
             label="Title"
             name="title"
@@ -543,6 +619,13 @@ export default function BlockPropsForm({
     case 'newsletter':
       return (
         <div className="space-y-4">
+          <TextField
+            label="Kicker (small label above the section)"
+            name="kicker"
+            value={str(props, 'kicker')}
+            maxLength={80}
+            onChange={(value) => set('kicker', value)}
+          />
           <TextField
             label="Title"
             name="title"

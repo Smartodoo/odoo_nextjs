@@ -166,6 +166,7 @@ const optionalImage = optionalObject(image);
 
 export const BLOCK_SCHEMAS = {
   hero: z.object({
+    kicker: optionalText(80),
     title: text(200),
     subtitle: optionalText(500),
     primary_cta: optionalCta,
@@ -178,12 +179,14 @@ export const BLOCK_SCHEMAS = {
   }),
   rich_text: z.object({ html: html(50_000) }),
   columns: z.object({
+    kicker: optionalText(80),
     columns: z
       .array(z.object({ heading: optionalText(120), html: html(10_000) }))
       .min(1)
       .max(4),
   }),
   image_text: z.object({
+    kicker: optionalText(80),
     title: text(200),
     html: html(10_000),
     image: optionalImage,
@@ -193,6 +196,7 @@ export const BLOCK_SCHEMAS = {
       .transform((value) => value ?? 'left'),
   }),
   feature_grid: z.object({
+    kicker: optionalText(80),
     title: optionalText(200),
     items: z
       .array(
@@ -211,15 +215,18 @@ export const BLOCK_SCHEMAS = {
     logos: z.array(z.object({ name: text(80), image: optionalImage })).min(1).max(12),
   }),
   stats: z.object({
+    kicker: optionalText(80),
     items: z.array(z.object({ value: text(40), label: text(120) })).min(1).max(8),
   }),
   testimonials: z.object({
+    kicker: optionalText(80),
     items: z
       .array(z.object({ quote: text(600), author: text(120), role: optionalText(120) }))
       .min(1)
       .max(6),
   }),
   pricing_table: z.object({
+    kicker: optionalText(80),
     title: optionalText(200),
     plans: z
       .array(
@@ -238,20 +245,24 @@ export const BLOCK_SCHEMAS = {
       .max(4),
   }),
   faq: z.object({
+    kicker: optionalText(80),
     title: optionalText(200),
     items: z.array(z.object({ q: text(300), a: html(5_000) })).min(1).max(20),
   }),
   cta: z.object({
+    kicker: optionalText(80),
     title: text(200),
     text: optionalText(500),
     button: cta,
   }),
   product_grid: z.object({
+    kicker: optionalText(80),
     title: optionalText(200),
     limit: intRange(1, 12, 8),
     category_id: optionalId,
   }),
   newsletter: z.object({
+    kicker: optionalText(80),
     title: optionalText(200),
     text: optionalText(500),
   }),
