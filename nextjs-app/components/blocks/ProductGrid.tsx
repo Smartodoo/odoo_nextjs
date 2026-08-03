@@ -50,9 +50,9 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
           }`}
         >
           <div>
-            {props.kicker && <p className="kicker mb-3">{props.kicker}</p>}
+            {props.kicker && <p className="kicker mb-3" data-editable="kicker">{props.kicker}</p>}
             {props.title && (
-              <h2 className="text-title tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>{props.title}</h2>
+              <h2 className="text-title tracking-tight" style={{ color: 'var(--o-cc1-headings)' }} data-editable="title">{props.title}</h2>
             )}
           </div>
           <Link

@@ -112,6 +112,11 @@ test.afterAll(async () => {
     },
   ]);
   await deleteUsersByLogin(odoo, PORTAL_LOGIN);
+  // Pages the CMS-loop spec created through the UI.
+  const created = await callKw<number[]>(odoo, 'website_api.block_page', 'search', [
+    [['slug', 'like', 'e2e-cms-%']],
+  ]);
+  if (created.length) await callKw(odoo, 'website_api.block_page', 'unlink', [created]);
   await setConfigParam(odoo, ORIGINS_PARAM, originalOrigins === false ? null : originalOrigins);
   await setConfigParam(
     odoo, PREVIEW_PARAM, originalPreviewSecret === false ? null : originalPreviewSecret);
@@ -225,6 +230,58 @@ test.describe('as an editor', () => {
     await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
     await expect(page.getByTestId('editor-error')).toHaveCount(0);
     await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
+  });
+
+  test('the whole CMS loop: create a page, insert a preset, publish, public', async ({ page }) => {
+    const slug = `e2e-cms-${Date.now()}`;
+    await page.goto('/editor');
+    await expect(page.getByTestId('pages-screen')).toBeVisible();
+    // The list shows existing pages (the seeded homepage at minimum).
+    await expect(page.getByTestId('page-row-home')).toBeVisible();
+
+    await page.getByTestId('new-page-name').fill('E2E CMS Page');
+    await page.getByTestId('new-page-slug').fill(slug);
+    await page.getByTestId('new-page-create').click();
+
+    // Creation routes straight into the composer for the new page.
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+    await expect(page.getByTestId('editor-empty')).toBeVisible();
+
+    await page.getByTestId('preset-story').click();
+    await expect(page.getByTestId('block-card')).toHaveCount(4);
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+    await page.getByTestId('editor-publish').click();
+    await expect(page.getByTestId('editor-version')).toContainText('v1 published');
+
+    // A brand-new page was never cached, so the public render is fresh.
+    const response = await page.request.get(`/api/v1/pages/${slug}`);
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(JSON.stringify(body.data.blocks)).toContain('Say the one thing');
+  });
+
+  test('typing on the canvas edits the block and survives the save', async ({ page }) => {
+    await page.getByTestId('editor-live-preview').click();
+    const frame = page.frameLocator('[data-testid="editor-preview-frame"]');
+    await expect(frame.getByTestId('draft-preview')).toBeVisible({ timeout: 15_000 });
+
+    // Click the hero ON THE PAGE: the matching card must expand.
+    const heroTitle = frame.locator('[data-block-id] [data-editable="title"]').first();
+    await heroTitle.click();
+    await expect(page.getByTestId('block-form')).toBeVisible();
+
+    // Type in place; the bridge posts each input into the editor's state.
+    const marker = `E2E Canvas ${Date.now()}`;
+    await heroTitle.fill(marker);
+    await expect(page.getByTestId('editor-dirty')).toBeVisible();
+    // The side form is the same state — it must show the canvas text.
+    await expect(page.getByTestId('block-form').getByLabel(/title/i).first()).toHaveValue(marker);
+
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+    const draft = await page.request.get('/api/v1/pages/home/draft');
+    expect(JSON.stringify((await draft.json()).data.draft.blocks)).toContain(marker);
   });
 
   test('the live preview pane renders the saved draft through the real page route', async ({ page }) => {

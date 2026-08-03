@@ -22,7 +22,7 @@ export default function Stats(props: BlockProps<'stats'>) {
       style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {props.kicker && <p className="kicker mb-10 text-center">{props.kicker}</p>}
+        {props.kicker && <p className="kicker mb-10 text-center" data-editable="kicker">{props.kicker}</p>}
         <div className={`grid grid-cols-2 gap-y-10 divide-x divide-hairline text-center ${columns}`}>
           {props.items.map((item, index) => (
             <div key={index} className="px-2">

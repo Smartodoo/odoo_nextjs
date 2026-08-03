@@ -159,3 +159,64 @@ class TestComposerEndpoints(ContentCase):
         self.login('editor@example.com', 'editor123456')
         response = self.api_json('/api/v1/pages/closed-page/preview-token', {})
         self.assertEqual(response.status_code, 503)
+
+    # -- pages list + create (real-CMS increment, spec 2026-08-03) --------
+
+    def test_pages_list_requires_editor(self):
+        response = self.url_open('/api/v1/composer/pages')
+        self.assertEqual(response.status_code, 401)
+        self.login('content-portal@example.com', 'portal123456')
+        response = self.url_open('/api/v1/composer/pages')
+        self.assertEqual(response.status_code, 403)
+
+    def test_pages_list_includes_unpublished_drafts(self):
+        self._page('listed-live')
+        self.env['website_api.block_page'].create({
+            'name': 'Only a draft', 'slug': 'listed-draft',
+            'website_id': self.website.id})
+        self.login('editor@example.com', 'editor123456')
+        items = self.url_open('/api/v1/composer/pages').json()['data']['items']
+        by_slug = {item['slug']: item for item in items}
+        self.assertIn('listed-live', by_slug)
+        self.assertIn('listed-draft', by_slug)
+        self.assertTrue(by_slug['listed-live']['is_published'])
+        self.assertFalse(by_slug['listed-draft']['is_published'])
+        self.assertEqual(by_slug['listed-draft']['name'], 'Only a draft')
+
+    def test_create_page_starts_as_private_empty_draft(self):
+        self.login('editor@example.com', 'editor123456')
+        response = self.api_json('/api/v1/composer/pages',
+                                 {'name': 'About the team', 'slug': 'team'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['data']['slug'], 'team')
+        draft = self.url_open('/api/v1/pages/team/draft').json()['data']
+        self.assertEqual(draft['draft']['blocks'], [])
+        self.assertFalse(draft['is_published'])
+        self.logout()
+        # Not published: the public route must not know it exists.
+        self.assertEqual(self.url_open('/api/v1/pages/team').status_code, 404)
+
+    def test_create_page_rejects_bad_and_reserved_slugs(self):
+        self.login('editor@example.com', 'editor123456')
+        for bad in ('Team Page', 'team/nested', '-team', '', 'x' * 65,
+                    'shop', 'cart', 'login', 'checkout', 'account',
+                    'editor', 'api', 'blog', 'events'):
+            response = self.api_json('/api/v1/composer/pages',
+                                     {'name': 'X', 'slug': bad})
+            self.assertEqual(response.status_code, 422, repr(bad))
+
+    def test_create_page_duplicate_slug_is_a_409(self):
+        self._page('taken')
+        self.login('editor@example.com', 'editor123456')
+        response = self.api_json('/api/v1/composer/pages',
+                                 {'name': 'Again', 'slug': 'taken'})
+        self.assertEqual(response.status_code, 409)
+
+    def test_create_page_requires_editor(self):
+        response = self.api_json('/api/v1/composer/pages',
+                                 {'name': 'Nope', 'slug': 'nope'})
+        self.assertEqual(response.status_code, 401)
+        self.login('content-portal@example.com', 'portal123456')
+        response = self.api_json('/api/v1/composer/pages',
+                                 {'name': 'Nope', 'slug': 'nope'})
+        self.assertEqual(response.status_code, 403)

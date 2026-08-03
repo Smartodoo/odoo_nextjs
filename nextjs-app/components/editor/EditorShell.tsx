@@ -93,6 +93,37 @@ export default function EditorShell({ slug }: { slug: string }) {
     }
   }, []);
 
+  // Canvas -> composer messages (DraftCanvasBridge): a click on the page
+  // selects the block's card; typing on the page edits the block's props.
+  // Same-origin is checked on every message — the pane only ever frames our
+  // own draft route, so anything else is noise to drop.
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as {
+        source?: string; type?: string; id?: string; prop?: string; value?: string;
+      };
+      if (data?.source !== 'draft-canvas') return;
+      if (data.type === 'select' && data.id) {
+        setExpandedId(data.id);
+        document
+          .querySelector(`[data-testid="block-card"][data-block-id="${CSS.escape(data.id)}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      if (data.type === 'text' && data.id && data.prop && typeof data.value === 'string') {
+        const { id, prop, value } = data;
+        setBlocks((current) =>
+          current.map((block) =>
+            block.id === id ? { ...block, props: { ...block.props, [prop]: value } } : block,
+          ),
+        );
+        setDirty(true);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   const sensors = useSensors(
     // A small activation distance: without it every click on a card's buttons
     // starts a drag and the button never fires.
@@ -160,15 +191,25 @@ export default function EditorShell({ slug }: { slug: string }) {
     setNotice(null);
   }, []);
 
+  /** Insert after the selected block — canvas semantics; append otherwise. */
+  const insertAt = useCallback(
+    (current: EditorBlock[], inserted: EditorBlock[]) => {
+      const at = expandedId ? current.findIndex((block) => block.id === expandedId) : -1;
+      if (at < 0) return [...current, ...inserted];
+      return [...current.slice(0, at + 1), ...inserted, ...current.slice(at + 1)];
+    },
+    [expandedId],
+  );
+
   const addBlock = useCallback(
     (type: BlockType) => {
       const block = createBlock(type);
-      setBlocks((current) => [...current, block]);
+      setBlocks((current) => insertAt(current, [block]));
       setExpandedId(block.id);
       setDirty(true);
       setNotice(null);
     },
-    [],
+    [insertAt],
   );
 
   const addPreset = useCallback((preset: Preset) => {
@@ -181,11 +222,11 @@ export default function EditorShell({ slug }: { slug: string }) {
       // leak one page's edits into the next insert.
       props: structuredClone(block.props),
     }));
-    setBlocks((current) => [...current, ...inserted]);
+    setBlocks((current) => insertAt(current, inserted));
     setExpandedId(inserted[0]?.id ?? null);
     setDirty(true);
     setNotice(null);
-  }, []);
+  }, [insertAt]);
 
   const removeBlock = useCallback((id: string) => {
     setBlocks((current) => current.filter((block) => block.id !== id));
@@ -425,55 +466,15 @@ export default function EditorShell({ slug }: { slug: string }) {
         )}
       </div>
 
+      {/* Odoo-builder layout when the canvas is open: the PAGE fills the
+          left, and ONE right sidebar holds the block bar — cards (with the
+          Edit forms expanding in place), palette and presets. Closed, the
+          original two-column list + palette layout returns. */}
       <div
         className={`grid gap-6 ${
-          previewSrc
-            ? 'lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)_14rem]'
-            : 'lg:grid-cols-[1fr_16rem]'
+          previewSrc ? 'lg:grid-cols-[minmax(0,1fr)_24rem]' : 'lg:grid-cols-[1fr_16rem]'
         }`}
       >
-        <div>
-          {blocks.length === 0 ? (
-            <p
-              className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700"
-              data-testid="editor-empty"
-            >
-              This page has no blocks yet. Add one from the palette.
-            </p>
-          ) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-              <SortableContext
-                items={blocks.map((block) => block.id)}
-                strategy={verticalListSortingStrategy}
-              >
-                <ul className="space-y-3">
-                  {blocks.map((block, index) => (
-                    <BlockCard
-                      key={block.id}
-                      block={block}
-                      index={index}
-                      count={blocks.length}
-                      expanded={expandedId === block.id}
-                      disabled={disabled}
-                      onToggle={() => {
-                        setExpandedId((current) => (current === block.id ? null : block.id));
-                        if (expandedId !== block.id) scrollPreviewTo(block.id);
-                      }}
-                      onMove={(delta) => move(index, delta)}
-                      onRemove={() => removeBlock(block.id)}
-                    >
-                      <BlockPropsForm
-                        block={block}
-                        onChange={(props) => setProps(block.id, props)}
-                      />
-                    </BlockCard>
-                  ))}
-                </ul>
-              </SortableContext>
-            </DndContext>
-          )}
-        </div>
-
         {previewSrc && (
           <div className="hidden lg:block">
             <iframe
@@ -483,21 +484,68 @@ export default function EditorShell({ slug }: { slug: string }) {
               data-testid="editor-preview-frame"
               className="sticky top-32 h-[calc(100vh-9.5rem)] w-full rounded-xl border border-neutral-200 bg-white dark:border-neutral-800"
             />
-            <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-              Renders the saved draft — updates on each save.
-            </p>
           </div>
         )}
 
-        <aside className="lg:sticky lg:top-32 lg:self-start">
-          <BlockPalette onAdd={addBlock} disabled={disabled} />
-          <PresetPalette onInsert={addPreset} disabled={disabled} />
-          <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
-            {meta?.draft_updated_at
-              ? `Draft last saved ${meta.draft_updated_at} UTC`
-              : 'Draft never saved'}
-          </p>
-        </aside>
+        <div
+          className={
+            previewSrc
+              ? 'lg:sticky lg:top-32 lg:max-h-[calc(100vh-9.5rem)] lg:self-start lg:overflow-y-auto lg:pr-1'
+              : 'contents'
+          }
+        >
+          <div>
+            {blocks.length === 0 ? (
+              <p
+                className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700"
+                data-testid="editor-empty"
+              >
+                This page has no blocks yet. Add one from the palette.
+              </p>
+            ) : (
+              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+                <SortableContext
+                  items={blocks.map((block) => block.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <ul className="space-y-3">
+                    {blocks.map((block, index) => (
+                      <BlockCard
+                        key={block.id}
+                        block={block}
+                        index={index}
+                        count={blocks.length}
+                        expanded={expandedId === block.id}
+                        disabled={disabled}
+                        onToggle={() => {
+                          setExpandedId((current) => (current === block.id ? null : block.id));
+                          if (expandedId !== block.id) scrollPreviewTo(block.id);
+                        }}
+                        onMove={(delta) => move(index, delta)}
+                        onRemove={() => removeBlock(block.id)}
+                      >
+                        <BlockPropsForm
+                          block={block}
+                          onChange={(props) => setProps(block.id, props)}
+                        />
+                      </BlockCard>
+                    ))}
+                  </ul>
+                </SortableContext>
+              </DndContext>
+            )}
+          </div>
+
+          <aside className={previewSrc ? 'mt-4' : 'lg:sticky lg:top-32 lg:self-start'}>
+            <BlockPalette onAdd={addBlock} disabled={disabled} />
+            <PresetPalette onInsert={addPreset} disabled={disabled} />
+            <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
+              {meta?.draft_updated_at
+                ? `Draft last saved ${meta.draft_updated_at} UTC`
+                : 'Draft never saved'}
+            </p>
+          </aside>
+        </div>
       </div>
     </main>
   );

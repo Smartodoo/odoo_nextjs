@@ -40,13 +40,14 @@ export default function Hero(props: BlockProps<'hero'>) {
   const copy = (
     <>
       {props.kicker && (
-        <p className={`kicker mb-5 ${centered ? 'mx-auto' : ''}`}>{props.kicker}</p>
+        <p className={`kicker mb-5 ${centered ? 'mx-auto' : ''}`} data-editable="kicker">{props.kicker}</p>
       )}
       <h1
         className={`tracking-tight text-balance ${
           minimal ? 'text-title' : 'text-display'
         } ${centered ? 'mx-auto max-w-4xl' : 'max-w-4xl'}`}
         style={{ color: 'var(--o-cc1-headings)' }}
+        data-editable="title"
       >
         {props.title}
       </h1>
@@ -56,6 +57,7 @@ export default function Hero(props: BlockProps<'hero'>) {
           className={`mt-6 max-w-2xl leading-8 text-pretty opacity-70 ${
             minimal ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
           } ${centered ? 'mx-auto' : ''}`}
+          data-editable="subtitle"
         >
           {props.subtitle}
         </p>

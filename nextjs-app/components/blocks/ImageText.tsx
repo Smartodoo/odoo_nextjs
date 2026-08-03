@@ -33,10 +33,11 @@ export default function ImageText(props: BlockProps<'image_text'>) {
         </div>
 
         <div className="w-full lg:w-1/2">
-          {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
+          {props.kicker && <p className="kicker mb-4" data-editable="kicker">{props.kicker}</p>}
           <h2
             className="text-title tracking-tight text-balance"
             style={{ color: 'var(--o-cc1-headings)' }}
+            data-editable="title"
           >
             {props.title}
           </h2>

@@ -15,9 +15,9 @@ export default function PricingTable(props: BlockProps<'pricing_table'>) {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {(props.kicker || props.title) && (
           <div className="mb-12 text-center sm:mb-16">
-            {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
+            {props.kicker && <p className="kicker mb-4" data-editable="kicker">{props.kicker}</p>}
             {props.title && (
-              <h2 className="text-title tracking-tight text-balance">
+              <h2 className="text-title tracking-tight text-balance" data-editable="title">
                 {props.title}
               </h2>
             )}

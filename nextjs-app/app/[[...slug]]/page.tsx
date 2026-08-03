@@ -3,6 +3,7 @@ import { draftMode } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import DraftCanvasBridge from '@/components/DraftCanvasBridge';
 import { renderBlocks, type Block } from '@/components/blocks';
 import { odooFetch, OdooApiError } from '@/lib/odoo';
 
@@ -95,6 +96,7 @@ export default async function ComposedPage({ params }: Props) {
           </Link>
         </div>
         {renderBlocks(draft.draft?.blocks ?? [], { anchors: true })}
+        <DraftCanvasBridge />
       </main>
     );
   }

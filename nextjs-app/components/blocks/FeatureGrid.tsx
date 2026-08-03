@@ -12,11 +12,12 @@ export default function FeatureGrid(props: BlockProps<'feature_grid'>) {
       <div className={`mx-auto px-4 sm:px-6 lg:px-8 ${rows ? 'max-w-3xl' : 'max-w-7xl'}`}>
         {(props.kicker || props.title) && (
           <div className={`mb-12 sm:mb-16 ${rows ? '' : 'mx-auto max-w-2xl text-center'}`}>
-            {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
+            {props.kicker && <p className="kicker mb-4" data-editable="kicker">{props.kicker}</p>}
             {props.title && (
               <h2
                 className="text-title tracking-tight text-balance"
                 style={{ color: 'var(--o-cc1-headings)' }}
+                data-editable="title"
               >
                 {props.title}
               </h2>

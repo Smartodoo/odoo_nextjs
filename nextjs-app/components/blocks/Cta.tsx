@@ -24,17 +24,18 @@ export default function Cta(props: BlockProps<'cta'>) {
 
   const copy = (
     <div className={split ? 'max-w-2xl' : ''}>
-      {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
+      {props.kicker && <p className="kicker mb-4" data-editable="kicker">{props.kicker}</p>}
       <h2
         className={`text-title tracking-tight text-balance ${
           split ? '' : 'mx-auto max-w-2xl'
         }`}
         style={{ color: 'var(--o-cc5-headings)' }}
+        data-editable="title"
       >
         {props.title}
       </h2>
       {props.text && (
-        <p className={`mt-4 max-w-xl text-pretty opacity-80 ${split ? '' : 'mx-auto'}`}>
+        <p className={`mt-4 max-w-xl text-pretty opacity-80 ${split ? '' : 'mx-auto'}`} data-editable="text">
           {props.text}
         </p>
       )}

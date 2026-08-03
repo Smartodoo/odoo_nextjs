@@ -53,6 +53,23 @@ export const publishPage = (slug: string) =>
     { method: 'POST' },
   );
 
+export type PageListItem = {
+  slug: string;
+  name: string;
+  is_published: boolean;
+  published_version: number;
+  draft_updated_at: string | null;
+};
+
+export const listPages = () =>
+  apiCall<{ items: PageListItem[] }>('/api/v1/composer/pages');
+
+export const createPage = (name: string, slug: string) =>
+  apiCall<{ slug: string; name: string }>('/api/v1/composer/pages', {
+    method: 'POST',
+    body: JSON.stringify({ name, slug }),
+  });
+
 export const mintPreviewToken = (slug: string) =>
   apiCall<{ slug: string; token: string; expires_at: number }>(
     `/api/v1/pages/${encodeURIComponent(slug)}/preview-token`,

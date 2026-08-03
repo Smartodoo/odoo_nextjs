@@ -9,11 +9,12 @@ export default function Faq(props: BlockProps<'faq'>) {
   return (
     <section className="py-section">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        {props.kicker && <p className="kicker mb-4 text-center">{props.kicker}</p>}
+        {props.kicker && <p className="kicker mb-4 text-center" data-editable="kicker">{props.kicker}</p>}
         {props.title && (
           <h2
             className="mb-10 text-center text-title tracking-tight text-balance"
             style={{ color: 'var(--o-cc1-headings)' }}
+            data-editable="title"
           >
             {props.title}
           </h2>
