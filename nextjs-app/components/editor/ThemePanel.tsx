@@ -204,6 +204,14 @@ export default function ThemePanel() {
             {['fill', 'outline', 'flat'].map((option) => <option key={option}>{option}</option>)}
           </select>
         </label>
+        <label>Secondary style
+          <select value={draft.buttons.secondary_style} data-testid="btn-secondary-style"
+            className="mt-1 block rounded border px-2 py-1"
+            onChange={(changed) => update({ ...draft,
+              buttons: { ...draft.buttons, secondary_style: changed.target.value as ThemeTokens['buttons']['secondary_style'] } })}>
+            {['fill', 'outline', 'flat'].map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
         <label>Radius
           <select value={draft.buttons.radius} data-testid="btn-radius"
             className="mt-1 block rounded border px-2 py-1"

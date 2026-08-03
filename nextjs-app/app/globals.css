@@ -35,9 +35,8 @@ h1, h2, h3, h4 {
 
 /* --------------------------------------------------------------------------
    Theme buttons. One pair of classes so every primary/secondary action reads
-   the theme's colour + radius tokens; the fill/outline/flat choice comes from
-   <body data-btn-style> (set once in app/layout.tsx from the theme document),
-   so switching style never touches component JSX.
+   the theme's colour + radius tokens; their independent fill/outline/flat
+   choices come from data attributes set once on <body> in app/layout.tsx.
    -------------------------------------------------------------------------- */
 .btn-theme-primary {
   border-radius: var(--theme-radius);
@@ -46,18 +45,29 @@ h1, h2, h3, h4 {
   border: 1px solid var(--o-cc1-btn-primary);
 }
 .btn-theme-primary:hover { filter: brightness(0.92); }
-[data-btn-style='outline'] .btn-theme-primary,
+[data-btn-primary-style='outline'] .btn-theme-primary,
 .btn-theme-primary[data-style='outline'] {
   background: transparent;
   color: var(--o-cc1-btn-primary);
 }
-[data-btn-style='flat'] .btn-theme-primary,
+[data-btn-primary-style='flat'] .btn-theme-primary,
 .btn-theme-primary[data-style='flat'] { border-color: transparent; background: transparent; color: var(--o-cc1-btn-primary); }
 .btn-theme-secondary {
   border-radius: var(--theme-radius);
   background: var(--o-cc1-btn-secondary);
   color: var(--o-cc1-text);
   border: 1px solid var(--o-cc1-btn-secondary);
+}
+[data-btn-secondary-style='outline'] .btn-theme-secondary,
+.btn-theme-secondary[data-style='outline'] {
+  background: transparent;
+  color: var(--o-cc1-btn-secondary);
+}
+[data-btn-secondary-style='flat'] .btn-theme-secondary,
+.btn-theme-secondary[data-style='flat'] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--o-cc1-btn-secondary);
 }
 
 /* --------------------------------------------------------------------------

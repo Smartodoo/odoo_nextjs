@@ -82,6 +82,16 @@ test('omitted combination text derives by contrast', () => {
   assert.equal(lightVars['--o-cc1-text'], '#111827');
 });
 
+test('medium preset colours choose the higher-contrast text', () => {
+  // The old luminance > 0.4 cutoff chose white for both: 2.47:1 on
+  // #D2996C and 3.26:1 on #629A7C. Dark text is 7.19:1 and 5.43:1.
+  for (const background of ['#D2996C', '#629A7C']) {
+    const theme = structuredClone(valid);
+    theme.colors['o-color-4'] = background;
+    assert.equal(resolveCssVariables(theme)['--o-cc1-text'], '#111827');
+  }
+});
+
 test('font and button tokens are emitted', () => {
   const vars = resolveCssVariables(valid);
   assert.equal(vars['--theme-radius'], valid.buttons.radius);

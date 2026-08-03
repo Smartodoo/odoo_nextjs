@@ -1423,12 +1423,12 @@ Add the shared button classes to `app/globals.css`:
   border: 1px solid var(--o-cc1-btn-primary);
 }
 .btn-theme-primary:hover { filter: brightness(0.92); }
-[data-btn-style='outline'] .btn-theme-primary,
+[data-btn-primary-style='outline'] .btn-theme-primary,
 .btn-theme-primary[data-style='outline'] {
   background: transparent;
   color: var(--o-cc1-btn-primary);
 }
-[data-btn-style='flat'] .btn-theme-primary,
+[data-btn-primary-style='flat'] .btn-theme-primary,
 .btn-theme-primary[data-style='flat'] { border-color: transparent; background: transparent; color: var(--o-cc1-btn-primary); }
 .btn-theme-secondary {
   border-radius: var(--theme-radius);
@@ -1436,10 +1436,18 @@ Add the shared button classes to `app/globals.css`:
   color: var(--o-cc1-text);
   border: 1px solid var(--o-cc1-btn-secondary);
 }
+[data-btn-secondary-style='outline'] .btn-theme-secondary,
+.btn-theme-secondary[data-style='outline'] {
+  background: transparent;
+  color: var(--o-cc1-btn-secondary);
+}
+[data-btn-secondary-style='flat'] .btn-theme-secondary,
+.btn-theme-secondary[data-style='flat'] { border-color: transparent; background: transparent; color: var(--o-cc1-btn-secondary); }
 ```
 
-The layout sets `<body data-btn-style={tokens.buttons.primary_style}>` so the
-fill/outline/flat choice applies without touching each button's JSX twice.
+The layout sets independent `data-btn-primary-style` and
+`data-btn-secondary-style` attributes on `<body>` so each fill/outline/flat
+choice applies without touching each button's JSX twice.
 
 Work file-by-file from the Step 1 inventory; keep every `data-testid`
 untouched (the e2e suite keys on them). Checkout's payment button and the

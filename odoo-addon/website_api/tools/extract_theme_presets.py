@@ -5,10 +5,11 @@ Reads website/static/src/scss/primary_variables.scss and emits
 data/theme_presets.xml. Committed so the extraction is REPRODUCIBLE when
 Odoo updates: rerun, diff, review, ship.
 
-Only palettes whose five o-color values are literal hex make it out.
-Palettes built with o-make-palette() colour math are SKIPPED, not
-approximated - a preset named like Odoo's but coloured differently would be
-worse than its absence (spec section 3).
+Only the two core preset families from the design make it out: generic-* and
+default-light-*, and only when all five o-color values are literal hex.
+Palettes built with o-make-palette() colour math are SKIPPED, not approximated
+- a preset named like Odoo's but coloured differently would be worse than its
+absence (spec section 3).
 
 Usage:
     python3 extract_theme_presets.py /path/to/odoo/addons/website \
@@ -21,12 +22,16 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 PALETTE = re.compile(
-    r"'(?P<name>[a-z0-9-]+)':\s*\(\s*"
+    # Palette entries close at the same eight-space indentation. The suffix
+    # after o-color-5 is deliberate: generic-* palettes carry menu/footer
+    # options there and are still explicit five-colour palettes.
+    r"^ {8}'(?P<name>(?:generic|default-light)-[0-9]+)':\s*\(\s*"
     r"'o-color-1':\s*(?P<c1>#[0-9A-Fa-f]{6}),\s*"
     r"'o-color-2':\s*(?P<c2>#[0-9A-Fa-f]{6}),\s*"
     r"'o-color-3':\s*(?P<c3>#[0-9A-Fa-f]{6}),\s*"
     r"'o-color-4':\s*(?P<c4>#[0-9A-Fa-f]{6}),\s*"
-    r"'o-color-5':\s*(?P<c5>#[0-9A-Fa-f]{6}),?\s*\)",
+    r"'o-color-5':\s*(?P<c5>#[0-9A-Fa-f]{6}),?.*?^ {8}\),",
+    re.MULTILINE | re.DOTALL,
 )
 
 
@@ -74,7 +79,7 @@ def main(website_addon_dir):
             f'        <field name="tokens_json" eval="'
             f'{escape(repr(tokens))}"/>\n'
             f'    </record>')
-    if len(records) < 10:
+    if len(records) < 31:
         sys.exit(f'only {len(records)} explicit palettes found - '
                  'the SCSS format probably changed; fix the regex, do not ship')
     print('<?xml version="1.0" encoding="utf-8"?>')

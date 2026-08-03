@@ -6,10 +6,17 @@ authoritative on write (strict, raises); TypeScript fails closed on read
 other - the pairing convention utils/blocks.py established.
 """
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from psycopg2 import IntegrityError, errorcodes
+from psycopg2 import errors as pg_errors
+
 from odoo.exceptions import ValidationError
 from odoo.tests import TransactionCase, tagged
 
 from ..utils import theme_tokens
+from ..models.website_theme import ThemeCreationRace
 from .common import RevalidationProbe
 
 
@@ -160,6 +167,12 @@ class TestThemeModel(RevalidationProbe, TransactionCase):
     def setUp(self):
         super().setUp()
         self.website = self.env['website'].search([], limit=1)
+        # The demo database is persistent and an editor may have published a
+        # theme before this suite runs. Each test owns the singleton state it
+        # asserts on; the TransactionCase rollback restores the user's record.
+        self.env['website_api.theme'].search([
+            ('website_id', '=', self.website.id),
+        ]).unlink()
         self._reset_pending()
 
     def _theme(self, **overrides):
@@ -169,9 +182,24 @@ class TestThemeModel(RevalidationProbe, TransactionCase):
 
     def test_one_theme_per_website(self):
         self._theme()
-        from psycopg2 import IntegrityError
         with self.assertRaises(IntegrityError), self.env.cr.savepoint():
             self._theme()
+
+    def test_concurrent_first_creation_requests_an_odoo_retry(self):
+        class WebsiteUniqueViolation(IntegrityError):
+            @property
+            def diag(self):
+                return SimpleNamespace(
+                    constraint_name='website_api_theme_website_uniq')
+
+        model = self.env['website_api.theme']
+        with patch.object(type(model), 'create',
+                          side_effect=WebsiteUniqueViolation('concurrent')):
+            with self.assertRaises(ThemeCreationRace) as caught:
+                model._create_for_website(self.website, {'draft_json': _valid()})
+        self.assertIsInstance(caught.exception, pg_errors.SerializationFailure)
+        self.assertEqual(caught.exception.pgcode,
+                         errorcodes.SERIALIZATION_FAILURE)
 
     def test_draft_write_validates_strictly(self):
         theme = self._theme()
@@ -216,7 +244,11 @@ class TestThemeModel(RevalidationProbe, TransactionCase):
 
     def test_preset_names_are_odoo_palette_names(self):
         names = set(self.env['website_api.theme_preset'].search([]).mapped('name'))
-        self.assertIn('default-light-1', names)
+        expected = {
+            *(f'generic-{index}' for index in range(1, 18)),
+            *(f'default-light-{index}' for index in range(1, 15)),
+        }
+        self.assertEqual(names, expected)
 
 
 from .test_content_common import ContentCase  # noqa: E402

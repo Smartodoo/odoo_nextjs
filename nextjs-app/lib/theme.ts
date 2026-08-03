@@ -81,7 +81,7 @@ export function parseTheme(document: unknown): ThemeTokens {
   return parsed.success ? parsed.data : structuredClone(DEFAULT_THEME);
 }
 
-/** WCAG-ish relative luminance; enough to pick dark-on-light vs light-on-dark. */
+/** WCAG relative luminance for choosing dark-on-light vs light-on-dark. */
 function luminance(hexColor: string): number {
   const value = parseInt(hexColor.slice(1), 16);
   const [r, g, b] = [value >> 16 & 255, value >> 8 & 255, value & 255]
@@ -92,7 +92,19 @@ function luminance(hexColor: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-const contrastText = (bg: string) => (luminance(bg) > 0.4 ? '#111827' : '#FFFFFF');
+const DARK_TEXT = '#111827';
+const LIGHT_TEXT = '#FFFFFF';
+
+function contrastRatio(first: string, second: string): number {
+  const [lighter, darker] = [luminance(first), luminance(second)]
+    .sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+const contrastText = (bg: string) =>
+  contrastRatio(bg, DARK_TEXT) >= contrastRatio(bg, LIGHT_TEXT)
+    ? DARK_TEXT
+    : LIGHT_TEXT;
 
 /** next/font variable names — must match lib/fonts.ts declarations. */
 const FONT_VAR: Record<(typeof FONTS)[number], string> = {

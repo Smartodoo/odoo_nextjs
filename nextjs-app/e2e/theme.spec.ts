@@ -82,6 +82,7 @@ test('publishing a preset restyles the public site; a draft alone does not', asy
   // A DARK preset so the change is unmistakable in computed styles.
   await page.getByTestId('preset-default-light-2').click();
   await page.getByTestId('color-o-color-4').fill('#191a1e'); // cc1 bg -> dark
+  await page.getByTestId('btn-secondary-style').selectOption('fill');
   await expect(page.getByTestId('theme-status')).toHaveText('Saved', { timeout: 10_000 });
 
   // Draft saved, NOT published: the public page must be unchanged.
@@ -99,6 +100,11 @@ test('publishing a preset restyles the public site; a draft alone does not', asy
   // rgb(25, 26, 30) is #191A1E - the value we set, resolved through the
   // cc derivation and served to an anonymous visitor.
   expect(await headerBg(publicPage)).toBe('rgb(25, 26, 30)');
+  // default-light-2's o-color-2 is #FFE2EF. The selected secondary fill
+  // style must reach the public CSS independently from the primary style.
+  expect(await publicPage.locator('.btn-theme-secondary').first().evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  )).toBe('rgb(255, 226, 239)');
   await anonymous.close();
 });
 

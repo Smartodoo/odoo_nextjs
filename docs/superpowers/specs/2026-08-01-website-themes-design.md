@@ -227,6 +227,10 @@ Execution findings (also authoritative):
   `data/theme_presets.xml` as a Python dict literal in a plain
   `<record><field eval="...">`, evaluated by the XML loader's safe_eval —
   not JSON strings, and not a `<function>` element.
+- **Core literal palettes may carry options after `o-color-5`.** The
+  extractor accepts those trailing fields so all 17 explicit `generic-*`
+  palettes ship alongside the 14 `default-light-*` palettes; it still
+  excludes computed `o-make-palette()` entries rather than approximating.
 - **Twin parity requires `fullmatch` and code-point counting.** Python's
   `$` matches before a trailing newline, so hex colours are checked with
   `re.fullmatch`; and Python `len()` counts code points where JS `.length`
@@ -238,10 +242,11 @@ Execution findings (also authoritative):
   a dark palette. Themed surfaces read `--o-ccN-bg` and `--o-ccN-text`
   from the same N, and no hardcoded `neutral-*`/`dark:` colour classes
   remain on them.
-- **Two token slots are stored and validated but not yet rendered.**
-  `buttons.secondary_style` has no CSS rules or editor control (only
-  `primary_style` reaches `<body data-btn-style>`), and the `--o-ccN-link`
-  variables are emitted but no component consumes them. Both survive in the
-  document so a later change is data-compatible; recording them here keeps
-  "validated" and "rendered" honestly distinct. `menu_cc`/`footer_cc` ARE
-  rendered (chrome) but have no editor control yet — presets carry them.
+- **Contrast-derived text chooses the higher WCAG contrast ratio.** A fixed
+  luminance threshold made several shipped medium-tone palettes choose white
+  text below 4.5:1 even when dark text was substantially clearer.
+- **`buttons.secondary_style` is rendered independently from the primary
+  style and is editable in the composer.** The `--o-ccN-link` variables remain
+  the sole stored-and-validated token slot no component consumes yet.
+  `menu_cc`/`footer_cc` ARE rendered (chrome) but have no editor control yet —
+  presets carry them.
