@@ -154,58 +154,77 @@ test('an anonymous visitor cannot reach the composer', async ({ page }) => {
 });
 
 test.describe('as an editor', () => {
+  const frame = (page: Page) => page.frameLocator('[data-testid="editor-preview-frame"]');
+
+  const sectionIds = (page: Page) =>
+    frame(page)
+      .locator('[data-block-id]')
+      .evaluateAll((elements) => elements.map((element) => (element as HTMLElement).dataset.blockId));
+
   test.beforeEach(async ({ page }) => {
     await signIn(page, EDITOR_LOGIN, EDITOR_PASSWORD);
     await page.goto('/editor/home');
     await expect(page.getByTestId('editor-shell')).toBeVisible();
+    // The canvas auto-opens (design v2): the amber banner inside the frame is
+    // the page route's own draft branch rendering through the preview gate.
+    await expect(frame(page).getByTestId('draft-preview')).toBeVisible({ timeout: 20_000 });
   });
 
-  test('loads the seeded homepage draft', async ({ page }) => {
-    // editor-slug lives on the /editor PICKER, not the shell — assert what
-    // this page actually renders.
-    await expect(page.getByTestId('editor-version')).toContainText('published');
-    // The homepage is LIVE content the editor changes at will, so the spec
-    // must not pin a block count. Assert against the draft the API serves:
-    // every block the server holds gets a card, and there is at least one.
+  test('the canvas shows the saved draft and the sidebar counts it', async ({ page }) => {
     const draft = await page.request.get('/api/v1/pages/home/draft');
     const body = await draft.json();
     const blockCount = body.data.draft.blocks.length;
     expect(blockCount).toBeGreaterThan(0);
-    await expect(page.getByTestId('block-card')).toHaveCount(blockCount);
-    // Case-insensitive: the card shows a humanised label ("Hero"), not the
-    // raw block type key.
-    await expect(page.getByTestId('block-type').first()).toContainText(/hero/i);
+    await expect(page.getByTestId('editor-count')).toContainText(`${blockCount} blocks`);
+    await expect(frame(page).locator('[data-block-id]')).toHaveCount(blockCount);
   });
 
-  test('reordering persists across a reload', async ({ page }) => {
-    const typesBefore = await page.getByTestId('block-type').allInnerTexts();
+  test('clicking a section on the canvas opens its Customize form', async ({ page }) => {
+    await frame(page).locator('[data-block-type="hero"]').first().click();
+    await expect(page.getByTestId('tab-customize')).toHaveAttribute('data-on', 'true');
+    await expect(page.getByTestId('block-form')).toBeVisible();
+    await expect(page.getByTestId('customize-head')).toContainText(/hero/i);
+    // The canvas marks the selection with Odoo-style chrome.
+    await expect(
+      frame(page).locator('[data-block-type="hero"][data-canvas-selected]').first(),
+    ).toBeVisible();
+  });
 
-    // Move the SECOND block up, so the first two swap.
-    await page.getByTestId('block-down').first().click();
-    await expect(page.getByTestId('editor-dirty')).toBeVisible();
-
-    const expected = [typesBefore[1], typesBefore[0], ...typesBefore.slice(2)];
-    await expect(page.getByTestId('block-type')).toHaveText(expected);
-
-    await page.getByTestId('editor-save').click();
-    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+  test('moving a block from Customize autosaves and persists', async ({ page }) => {
+    const before = await sectionIds(page);
+    await frame(page).locator(`[data-block-id="${before[0]}"]`).click();
+    await page.getByTestId('customize-down').click();
+    await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
 
     await page.reload();
-    await expect(page.getByTestId('editor-shell')).toBeVisible();
-    await expect(page.getByTestId('block-type')).toHaveText(expected);
+    await expect(frame(page).getByTestId('draft-preview')).toBeVisible({ timeout: 20_000 });
+    const after = await sectionIds(page);
+    expect(after[0]).toBe(before[1]);
+    expect(after[1]).toBe(before[0]);
   });
 
-  test('a draft edit does NOT change the public page until publish', async ({ page }) => {
-    // The previous spec reorders and SAVES, so "first block" is whatever the
-    // swap left there — not guaranteed to have a Title field. Edit the hero
-    // specifically, wherever it now sits.
-    const heroCard = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
-    await heroCard.getByTestId('block-edit').click();
+  test('undo reverts a structural change and saves the reverted state', async ({ page }) => {
+    const before = await sectionIds(page);
+    await frame(page).locator(`[data-block-id="${before[0]}"]`).click();
+    await page.getByTestId('customize-remove').click();
+    await expect(page.getByTestId('editor-count')).toContainText(`${before.length - 1} blocks`);
+
+    await page.getByTestId('editor-undo').click();
+    await expect(page.getByTestId('editor-count')).toContainText(`${before.length} blocks`);
+    await expect(page.getByTestId('editor-message')).toContainText('Undone');
+    // Undo persisted: the server draft holds the restored block again.
+    const draft = await page.request.get('/api/v1/pages/home/draft');
+    const body = await draft.json();
+    expect(body.data.draft.blocks.length).toBe(before.length);
+  });
+
+  test('a form edit does NOT change the public page until publish', async ({ page }) => {
+    await frame(page).locator('[data-block-type="hero"]').first().click();
     await expect(page.getByTestId('block-form')).toBeVisible();
 
     const marker = `E2E Draft Only ${Date.now()}`;
-    const title = page.getByTestId('block-form').getByLabel(/title/i).first();
-    await title.fill(marker);
+    await page.getByTestId('block-form').getByLabel(/title/i).first().fill(marker);
+    await expect(page.getByTestId('editor-dirty')).toBeVisible();
     await page.getByTestId('editor-save').click();
     await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
 
@@ -215,67 +234,27 @@ test.describe('as an editor', () => {
     expect(JSON.stringify(body.data.blocks)).not.toContain(marker);
   });
 
-  test('an inserted preset passes server validation on save', async ({ page }) => {
-    // THE twin-parity check for presets: the save round-trips through
-    // Python validate_content, so a preset that drifts from the server
-    // contract (a bad prop, an over-cap string, a hard-coded image) fails
-    // here instead of in an author's hands.
-    const before = await page.getByTestId('block-card').count();
-
-    await page.getByTestId('preset-product-launch').click();
-    await expect(page.getByTestId('block-card')).toHaveCount(before + 4);
-    await expect(page.getByTestId('editor-dirty')).toBeVisible();
-
-    await page.getByTestId('editor-save').click();
-    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
-    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+  test('an inserted preset passes server validation on autosave', async ({ page }) => {
+    // THE twin-parity check for presets: the autosave round-trips Python
+    // validate_content, so preset drift fails here, not in an author's hands.
+    const before = await frame(page).locator('[data-block-id]').count();
+    await page.getByTestId('tile-preset-product-launch').click();
     await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
-  });
-
-  test('the whole CMS loop: create a page, insert a preset, publish, public', async ({ page }) => {
-    const slug = `e2e-cms-${Date.now()}`;
-    await page.goto('/editor');
-    await expect(page.getByTestId('pages-screen')).toBeVisible();
-    // The list shows existing pages (the seeded homepage at minimum).
-    await expect(page.getByTestId('page-row-home')).toBeVisible();
-
-    await page.getByTestId('new-page-name').fill('E2E CMS Page');
-    await page.getByTestId('new-page-slug').fill(slug);
-    await page.getByTestId('new-page-create').click();
-
-    // Creation routes straight into the composer for the new page.
-    await expect(page.getByTestId('editor-shell')).toBeVisible();
-    await expect(page.getByTestId('editor-empty')).toBeVisible();
-
-    await page.getByTestId('preset-story').click();
-    await expect(page.getByTestId('block-card')).toHaveCount(4);
-    await page.getByTestId('editor-save').click();
-    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
-    await page.getByTestId('editor-publish').click();
-    await expect(page.getByTestId('editor-version')).toContainText('v1 published');
-
-    // A brand-new page was never cached, so the public render is fresh.
-    const response = await page.request.get(`/api/v1/pages/${slug}`);
-    expect(response.status()).toBe(200);
-    const body = await response.json();
-    expect(JSON.stringify(body.data.blocks)).toContain('Say the one thing');
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('editor-count')).toContainText(`${before + 4} blocks`);
   });
 
   test('typing on the canvas edits the block and survives the save', async ({ page }) => {
-    await page.getByTestId('editor-live-preview').click();
-    const frame = page.frameLocator('[data-testid="editor-preview-frame"]');
-    await expect(frame.getByTestId('draft-preview')).toBeVisible({ timeout: 15_000 });
-
-    // Click the hero ON THE PAGE: the matching card must expand.
-    const heroTitle = frame.locator('[data-block-id] [data-editable="title"]').first();
+    const heroTitle = frame(page)
+      .locator('[data-block-type="hero"] [data-editable="title"]')
+      .first();
     await heroTitle.click();
     await expect(page.getByTestId('block-form')).toBeVisible();
 
-    // Type in place; the bridge posts each input into the editor's state.
     const marker = `E2E Canvas ${Date.now()}`;
     await heroTitle.fill(marker);
     await expect(page.getByTestId('editor-dirty')).toBeVisible();
-    // The side form is the same state — it must show the canvas text.
+    // Two-way sync: the side form mirrors what was typed on the page.
     await expect(page.getByTestId('block-form').getByLabel(/title/i).first()).toHaveValue(marker);
 
     await page.getByTestId('editor-save').click();
@@ -284,46 +263,77 @@ test.describe('as an editor', () => {
     expect(JSON.stringify((await draft.json()).data.draft.blocks)).toContain(marker);
   });
 
-  test('the live preview pane renders the saved draft through the real page route', async ({ page }) => {
-    await page.getByTestId('editor-live-preview').click();
-    const frame = page.frameLocator('[data-testid="editor-preview-frame"]');
-    // The pane walked /api/draft/enable: token verified, editor group
-    // re-checked against Odoo, draft cookie set — the amber draft banner is
-    // the page route's own draft branch rendering inside the iframe.
-    await expect(frame.getByTestId('draft-preview')).toBeVisible({ timeout: 15_000 });
+  test('dropping a tile on a canvas drop zone inserts at that position', async ({ page }) => {
+    const before = await frame(page).locator('[data-block-id]').count();
 
-    const heroCard = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
-    await heroCard.getByTestId('block-edit').click();
-    await expect(page.getByTestId('block-form')).toBeVisible();
-    const marker = `E2E Live Preview ${Date.now()}`;
-    await page.getByTestId('block-form').getByLabel(/title/i).first().fill(marker);
-    await page.getByTestId('editor-save').click();
-    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+    // Synthetic HTML5 drag INSIDE the frame: dragenter builds the Odoo-style
+    // dashed zones (one per boundary + one at the end), drop on the first
+    // zone inserts before the first section.
+    await frame(page).locator('body').evaluate((body) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.setData(
+        'application/x-composer',
+        JSON.stringify({ kind: 'block', type: 'cta' }),
+      );
+      body.dispatchEvent(new DragEvent('dragenter', { bubbles: true, dataTransfer }));
+      const zone = document.querySelector('.cx-zone') as HTMLElement;
+      const rect = zone.getBoundingClientRect();
+      zone.dispatchEvent(new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        clientX: rect.left + rect.width / 2,
+        clientY: rect.top + rect.height / 2,
+        dataTransfer,
+      }));
+    });
 
-    // Save reloads the pane; the marker arrives via the production block
-    // component, not an editor-side mock.
-    await expect(frame.getByText(marker)).toBeVisible({ timeout: 15_000 });
-    await page.getByTestId('editor-live-preview').click();
-    await expect(page.getByTestId('editor-preview-frame')).toHaveCount(0);
+    await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
+    await expect(page.getByTestId('editor-count')).toContainText(`${before + 1} blocks`);
+    // The autosave reloaded the canvas: the NEW first section is the CTA.
+    await expect(frame(page).locator('[data-block-id]').first())
+      .toHaveAttribute('data-block-type', 'cta', { timeout: 15_000 });
   });
 
   test('a layout variant chosen in the editor survives save and reload', async ({ page }) => {
-    const heroCard = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
-    await heroCard.getByTestId('block-edit').click();
+    await frame(page).locator('[data-block-type="hero"]').first().click();
     await expect(page.getByTestId('block-form')).toBeVisible();
-
-    const layout = page.getByTestId('block-form').getByTestId('field-variant');
-    await layout.selectOption('split');
+    await page.getByTestId('block-form').getByTestId('field-variant').selectOption('split');
     await page.getByTestId('editor-save').click();
     await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
     await expect(page.getByTestId('editor-error')).toHaveCount(0);
 
     await page.reload();
-    await expect(page.getByTestId('editor-shell')).toBeVisible();
-    const reloadedHero = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
-    await reloadedHero.getByTestId('block-edit').click();
+    await expect(frame(page).getByTestId('draft-preview')).toBeVisible({ timeout: 20_000 });
+    await frame(page).locator('[data-block-type="hero"]').first().click();
     await expect(
       page.getByTestId('block-form').getByTestId('field-variant'),
     ).toHaveValue('split');
+  });
+
+  test('the whole CMS loop: create a page, insert a preset, publish, public', async ({ page }) => {
+    const slug = `e2e-cms-${Date.now()}`;
+    await page.goto('/editor');
+    await expect(page.getByTestId('pages-screen')).toBeVisible();
+    await expect(page.getByTestId('page-row-home')).toBeVisible();
+
+    await page.getByTestId('new-page-name').fill('E2E CMS Page');
+    await page.getByTestId('new-page-slug').fill(slug);
+    await page.getByTestId('new-page-create').click();
+
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+    await expect(frame(page).getByTestId('draft-preview')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('editor-count')).toContainText('0 blocks');
+
+    await page.getByTestId('tile-preset-story').click();
+    await expect(page.getByTestId('editor-count')).toContainText('4 blocks');
+    await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
+    await page.getByTestId('editor-publish').click();
+    await expect(page.getByTestId('editor-version')).toContainText('v1 published');
+
+    // A brand-new page was never cached, so the public render is fresh.
+    const response = await page.request.get(`/api/v1/pages/${slug}`);
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(JSON.stringify(body.data.blocks)).toContain('Say the one thing');
   });
 });

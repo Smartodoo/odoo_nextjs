@@ -77,7 +77,7 @@ export function renderBlocks(blocks: Block[], options?: { anchors?: boolean }) {
     const rendered = renderBlock(block, block.id ? `id:${block.id}` : `at:${index}`);
     if (!rendered || !block.id) return rendered;
     return (
-      <div key={`anchor:${block.id}`} data-block-id={block.id}>
+      <div key={`anchor:${block.id}`} data-block-id={block.id} data-block-type={block.type}>
         {rendered}
       </div>
     );

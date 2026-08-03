@@ -1,37 +1,22 @@
 'use client';
 
-import {
-  DndContext,
-  KeyboardSensor,
-  PointerSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  sortableKeyboardCoordinates,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiCallError, primeCsrf } from '@/lib/api';
-import type { BlockType, PageContent } from '@/lib/blocks';
+import { isBlockType, type BlockType, type PageContent } from '@/lib/blocks';
 import { getDraft, mintPreviewToken, publishPage, saveDraft } from '@/lib/composer';
 import { useHydrated } from '@/lib/useHydrated';
 
-import BlockCard from './BlockCard';
-import BlockPalette from './BlockPalette';
-import BlockPropsForm from './BlockPropsForm';
-import PresetPalette from './PresetPalette';
+import CustomizePanel from './CustomizePanel';
+import SnippetPalette from './SnippetPalette';
+import ThemeTab from './ThemeTab';
 import { createBlock, newBlockId, toEditorBlocks, type EditorBlock } from './defaults';
-import type { Preset } from './presets';
+import { PRESETS, type Preset } from './presets';
 
 type Status = 'loading' | 'ready' | 'denied' | 'error';
 type Notice = { kind: 'info' | 'error'; text: string } | null;
+type Tab = 'blocks' | 'customize' | 'theme';
 
 type PageMeta = {
   name: string;
@@ -41,21 +26,21 @@ type PageMeta = {
 };
 
 /**
- * The composer.
+ * The composer (design v2, 2026-08-03): canvas-first, Odoo-builder style.
  *
- * Authorization is NOT re-derived here. The editor group is enforced by
- * `@require_editor` on every composer route; this component only reflects the
- * answer — a 401 or 403 from the draft read becomes the `denied` screen. There
- * is no pre-flight identity call and no client-side group check, because either
- * would be a second opinion about access that Odoo has already given.
+ * The draft page renders in an iframe through the REAL page route and IS the
+ * editing surface (DraftCanvasBridge). The dark right sidebar holds three
+ * tabs — Blocks (drag/click tiles), Customize (selected block's form) and
+ * Theme. STRUCTURAL edits (insert, move, remove) autosave immediately so the
+ * canvas — which renders the SAVED draft — reflects them at once; text edits
+ * are live in the canvas DOM already and save on Save. Publish stays a
+ * separate, explicit act.
  *
- * Likewise nothing here validates content. `utils/blocks.py::validate_content`
- * decides; a rejected save surfaces Odoo's own 422 message verbatim so the
- * author sees the real reason instead of a paraphrase that can drift.
+ * Authorization is NOT re-derived here (a 401/403 renders the denied screen)
+ * and nothing here validates content — `utils/blocks.py` remains the only
+ * authority; a rejected save surfaces Odoo's 422 message verbatim.
  */
 export default function EditorShell({ slug }: { slug: string }) {
-  // Pre-hydration clicks are dropped, so every mutating control is gated on
-  // mount — the same contract as the storefront islands.
   const hydrated = useHydrated();
   const [status, setStatus] = useState<Status>('loading');
   const [meta, setMeta] = useState<PageMeta | null>(null);
@@ -64,16 +49,34 @@ export default function EditorShell({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
-  // The live preview pane (spec 2026-08-03): an iframe rendering the REAL
-  // draft route through the production block components. `null` = closed;
-  // the src is /api/draft/enable, which verifies the token, re-checks the
-  // editor group against Odoo, sets the draft cookie and redirects to the
-  // page — the same gate the open-in-tab preview walks.
   const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+  const [canvasError, setCanvasError] = useState(false);
+  const [tab, setTab] = useState<Tab>('blocks');
+  const [mobile, setMobile] = useState(false);
   const previewFrame = useRef<HTMLIFrameElement | null>(null);
+  const autoOpened = useRef(false);
 
-  /** Reload the pane so it shows what was just saved. The draft-mode COOKIE
-   *  outlives the one-shot token, so a plain reload re-renders the draft. */
+  // Undo/redo: snapshots of the blocks array. Text/form typing coalesces one
+  // entry per (block, prop) run so a sentence is one undo step, not thirty.
+  const past = useRef<EditorBlock[][]>([]);
+  const future = useRef<EditorBlock[][]>([]);
+  const lastEditKey = useRef<string | null>(null);
+  // Mirrored into state because render must not read refs (button disabling).
+  const [historySizes, setHistorySizes] = useState({ past: 0, future: 0 });
+
+  const syncHistory = useCallback(() => {
+    setHistorySizes({ past: past.current.length, future: future.current.length });
+  }, []);
+
+  const pushHistory = useCallback((snapshot: EditorBlock[], editKey: string | null = null) => {
+    if (editKey && editKey === lastEditKey.current) return;
+    lastEditKey.current = editKey;
+    past.current.push(snapshot);
+    if (past.current.length > 50) past.current.shift();
+    future.current = [];
+    syncHistory();
+  }, [syncHistory]);
+
   const refreshPreview = useCallback(() => {
     try {
       previewFrame.current?.contentWindow?.location.reload();
@@ -82,7 +85,15 @@ export default function EditorShell({ slug }: { slug: string }) {
     }
   }, []);
 
-  /** Scroll the pane to a block's anchor (renderBlocks anchor mode). */
+  const notifyCanvasDragEnd = useCallback(() => {
+    try {
+      previewFrame.current?.contentWindow?.postMessage(
+        { source: 'composer', type: 'dragend' }, window.location.origin);
+    } catch {
+      // Frame mid-navigation — nothing to clear.
+    }
+  }, []);
+
   const scrollPreviewTo = useCallback((id: string) => {
     try {
       previewFrame.current?.contentWindow?.document
@@ -93,44 +104,7 @@ export default function EditorShell({ slug }: { slug: string }) {
     }
   }, []);
 
-  // Canvas -> composer messages (DraftCanvasBridge): a click on the page
-  // selects the block's card; typing on the page edits the block's props.
-  // Same-origin is checked on every message — the pane only ever frames our
-  // own draft route, so anything else is noise to drop.
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      const data = event.data as {
-        source?: string; type?: string; id?: string; prop?: string; value?: string;
-      };
-      if (data?.source !== 'draft-canvas') return;
-      if (data.type === 'select' && data.id) {
-        setExpandedId(data.id);
-        document
-          .querySelector(`[data-testid="block-card"][data-block-id="${CSS.escape(data.id)}"]`)
-          ?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-      if (data.type === 'text' && data.id && data.prop && typeof data.value === 'string') {
-        const { id, prop, value } = data;
-        setBlocks((current) =>
-          current.map((block) =>
-            block.id === id ? { ...block, props: { ...block.props, [prop]: value } } : block,
-          ),
-        );
-        setDirty(true);
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, []);
-
-  const sensors = useSensors(
-    // A small activation distance: without it every click on a card's buttons
-    // starts a drag and the button never fires.
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
-
+  // -- draft load ----------------------------------------------------------
   useEffect(() => {
     let cancelled = false;
     getDraft(slug)
@@ -147,9 +121,8 @@ export default function EditorShell({ slug }: { slug: string }) {
       })
       .catch((error: unknown) => {
         if (cancelled) return;
-        // 401 = no session, 403 = signed in without the editor group. Both are
-        // "you cannot edit this", and both must render the same dead end
-        // rather than an empty editor that 422s on every save.
+        // 401 = no session, 403 = signed in without the editor group. Both
+        // render the same dead end rather than an editor that 422s on save.
         if (error instanceof ApiCallError && (error.status === 401 || error.status === 403)) {
           setStatus('denied');
           return;
@@ -165,122 +138,64 @@ export default function EditorShell({ slug }: { slug: string }) {
     };
   }, [slug]);
 
-  const move = useCallback(
-    (index: number, delta: -1 | 1) => {
-      const target = index + delta;
-      setBlocks((current) => {
-        if (target < 0 || target >= current.length) return current;
-        return arrayMove(current, index, target);
-      });
-      setDirty(true);
-      setNotice(null);
-    },
-    [],
-  );
+  // -- canvas --------------------------------------------------------------
+  const openCanvas = useCallback(async () => {
+    await primeCsrf();
+    const { token } = await mintPreviewToken(slug);
+    // One-shot: the enable route consumes the token and leaves the draft-mode
+    // cookie behind, which is what save-refreshes ride on.
+    setPreviewSrc(`/api/draft/enable?token=${encodeURIComponent(token)}`);
+    setCanvasError(false);
+  }, [slug]);
 
-  const onDragEnd = useCallback((event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    setBlocks((current) => {
-      const from = current.findIndex((block) => block.id === active.id);
-      const to = current.findIndex((block) => block.id === over.id);
-      if (from < 0 || to < 0) return current;
-      return arrayMove(current, from, to);
-    });
-    setDirty(true);
-    setNotice(null);
-  }, []);
+  // Canvas-first, like Odoo's builder: the page IS the editor. A failure
+  // (e.g. preview secret unset) shows a retry panel instead of the canvas.
+  useEffect(() => {
+    if (status !== 'ready' || autoOpened.current) return;
+    autoOpened.current = true;
+    openCanvas().catch(() => setCanvasError(true));
+  }, [openCanvas, status]);
 
-  /** Insert after the selected block — canvas semantics; append otherwise. */
-  const insertAt = useCallback(
-    (current: EditorBlock[], inserted: EditorBlock[]) => {
-      const at = expandedId ? current.findIndex((block) => block.id === expandedId) : -1;
-      if (at < 0) return [...current, ...inserted];
-      return [...current.slice(0, at + 1), ...inserted, ...current.slice(at + 1)];
-    },
-    [expandedId],
-  );
-
-  const addBlock = useCallback(
-    (type: BlockType) => {
-      const block = createBlock(type);
-      setBlocks((current) => insertAt(current, [block]));
-      setExpandedId(block.id);
-      setDirty(true);
-      setNotice(null);
-    },
-    [insertAt],
-  );
-
-  const addPreset = useCallback((preset: Preset) => {
-    // Ids are minted HERE, per insert — a preset used twice must not collide.
-    const inserted = preset.blocks.map((block) => ({
-      id: newBlockId(),
-      type: block.type as string,
-      // A fresh deep copy per insert: the props forms edit objects in the
-      // arrays, and sharing structure with the module-level preset would
-      // leak one page's edits into the next insert.
-      props: structuredClone(block.props),
-    }));
-    setBlocks((current) => insertAt(current, inserted));
-    setExpandedId(inserted[0]?.id ?? null);
-    setDirty(true);
-    setNotice(null);
-  }, [insertAt]);
-
-  const removeBlock = useCallback((id: string) => {
-    setBlocks((current) => current.filter((block) => block.id !== id));
-    setExpandedId((current) => (current === id ? null : current));
-    setDirty(true);
-    setNotice(null);
-  }, []);
-
-  const setProps = useCallback((id: string, props: Record<string, unknown>) => {
-    // A NEW props object every time (BlockPropsForm never mutates in place),
-    // so dirty-tracking stays a single flag instead of a deep comparison.
-    setBlocks((current) =>
-      current.map((block) => (block.id === id ? { ...block, props } : block)),
-    );
-    setDirty(true);
-  }, []);
-
+  // -- persistence ---------------------------------------------------------
   const content = useCallback(
     (): PageContent => ({ schema_version: 1, blocks }),
     [blocks],
   );
 
-  /** Shared failure path: an expired session mid-edit still lands on `denied`. */
-  const report = useCallback((error: unknown, fallback: string) => {
-    if (error instanceof ApiCallError && (error.status === 401 || error.status === 403)) {
-      setStatus('denied');
-      return;
-    }
-    setNotice({
-      kind: 'error',
-      text: error instanceof Error ? error.message : fallback,
-    });
-  }, []);
+  /** Structural ops autosave from inside state updaters, where the closure's
+   *  `blocks` is stale — so persistence always takes the NEXT array. */
+  const persist = useCallback(
+    async (next: EditorBlock[], okText = 'Draft saved.') => {
+      setBusy(true);
+      setNotice(null);
+      try {
+        await primeCsrf();
+        const saved = await saveDraft(slug, { schema_version: 1, blocks: next });
+        setMeta((current) =>
+          current ? { ...current, draft_updated_at: saved.draft_updated_at } : current,
+        );
+        setDirty(false);
+        setNotice({ kind: 'info', text: okText });
+        refreshPreview();
+        return true;
+      } catch (error) {
+        if (error instanceof ApiCallError && (error.status === 401 || error.status === 403)) {
+          setStatus('denied');
+          return false;
+        }
+        setNotice({
+          kind: 'error',
+          text: error instanceof Error ? error.message : 'Could not save this draft.',
+        });
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [refreshPreview, slug],
+  );
 
-  const save = useCallback(async () => {
-    setBusy(true);
-    setNotice(null);
-    try {
-      await primeCsrf();
-      const saved = await saveDraft(slug, content());
-      setMeta((current) =>
-        current ? { ...current, draft_updated_at: saved.draft_updated_at } : current,
-      );
-      setDirty(false);
-      setNotice({ kind: 'info', text: 'Draft saved.' });
-      refreshPreview();
-      return true;
-    } catch (error) {
-      report(error, 'Could not save this draft.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }, [content, refreshPreview, report, slug]);
+  const save = useCallback(() => persist(blocks), [blocks, persist]);
 
   const publish = useCallback(async () => {
     setBusy(true);
@@ -289,13 +204,11 @@ export default function EditorShell({ slug }: { slug: string }) {
       await primeCsrf();
       // Publish copies the DRAFT ROW, not this component's state, so an
       // unsaved edit would publish the previous draft. Save first, always.
-      if (dirty) {
-        const saved = await saveDraft(slug, content());
-        setMeta((current) =>
-          current ? { ...current, draft_updated_at: saved.draft_updated_at } : current,
-        );
-        setDirty(false);
-      }
+      const saved = await saveDraft(slug, content());
+      setMeta((current) =>
+        current ? { ...current, draft_updated_at: saved.draft_updated_at } : current,
+      );
+      setDirty(false);
       const result = await publishPage(slug);
       setMeta((current) =>
         current
@@ -305,48 +218,240 @@ export default function EditorShell({ slug }: { slug: string }) {
       setNotice({ kind: 'info', text: `v${result.published_version} live` });
       refreshPreview();
     } catch (error) {
-      report(error, 'Could not publish this page.');
+      if (error instanceof ApiCallError && (error.status === 401 || error.status === 403)) {
+        setStatus('denied');
+        return;
+      }
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Could not publish this page.',
+      });
     } finally {
       setBusy(false);
     }
-  }, [content, dirty, refreshPreview, report, slug]);
+  }, [content, refreshPreview, slug]);
 
-  const preview = useCallback(async () => {
+  const discard = useCallback(async () => {
     setBusy(true);
     setNotice(null);
     try {
+      const payload = await getDraft(slug);
+      pushHistory(blocks);
+      setBlocks(toEditorBlocks(payload.draft?.blocks));
+      setDirty(false);
+      setExpandedId(null);
+      setNotice({ kind: 'info', text: 'Reverted to the saved draft.' });
+      refreshPreview();
+    } catch (error) {
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Could not reload the draft.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }, [blocks, pushHistory, refreshPreview, slug]);
+
+  const openTabPreview = useCallback(async () => {
+    setBusy(true);
+    try {
       await primeCsrf();
       const { token } = await mintPreviewToken(slug);
-      // The token goes to OUR route, which verifies the signature and re-checks
-      // the editor group against Odoo before enabling Draft Mode.
       window.open(`/api/draft/enable?token=${encodeURIComponent(token)}`, '_blank', 'noopener');
     } catch (error) {
-      report(error, 'Could not open a preview.');
+      setNotice({
+        kind: 'error',
+        text: error instanceof Error ? error.message : 'Could not open a preview.',
+      });
     } finally {
       setBusy(false);
     }
-  }, [report, slug]);
+  }, [slug]);
 
-  const toggleLivePreview = useCallback(async () => {
-    if (previewSrc) {
-      setPreviewSrc(null);
-      return;
-    }
-    setBusy(true);
-    setNotice(null);
-    try {
-      await primeCsrf();
-      const { token } = await mintPreviewToken(slug);
-      // One-shot: the enable route consumes the token and leaves the
-      // draft-mode cookie behind, which is what save-refreshes ride on.
-      setPreviewSrc(`/api/draft/enable?token=${encodeURIComponent(token)}`);
-    } catch (error) {
-      report(error, 'Could not open the live preview.');
-    } finally {
-      setBusy(false);
-    }
-  }, [previewSrc, report, slug]);
+  // -- block mutations -----------------------------------------------------
+  /** Structural change: snapshot for undo, apply, autosave — so the canvas
+   *  (which renders the SAVED draft) shows the change immediately. */
+  const applyStructural = useCallback(
+    (mutate: (current: EditorBlock[]) => EditorBlock[], selectId?: string | null) => {
+      setBlocks((current) => {
+        const next = mutate(current);
+        if (next === current) return current;
+        pushHistory(current);
+        void persist(next);
+        if (selectId !== undefined) setExpandedId(selectId);
+        return next;
+      });
+    },
+    [persist, pushHistory],
+  );
 
+  const insertBlocks = useCallback(
+    (inserted: EditorBlock[], beforeId: string | null | 'after-selection') => {
+      if (!inserted.length) return;
+      applyStructural((current) => {
+        if (beforeId === 'after-selection') {
+          const at = expandedId ? current.findIndex((block) => block.id === expandedId) : -1;
+          return at < 0
+            ? [...current, ...inserted]
+            : [...current.slice(0, at + 1), ...inserted, ...current.slice(at + 1)];
+        }
+        const at = beforeId ? current.findIndex((block) => block.id === beforeId) : -1;
+        return at < 0
+          ? [...current, ...inserted]
+          : [...current.slice(0, at), ...inserted, ...current.slice(at)];
+      }, inserted[0].id);
+      setTab('customize');
+      // The freshly inserted block is where the author's eye should land.
+      setTimeout(() => scrollPreviewTo(inserted[0].id), 600);
+    },
+    [applyStructural, expandedId, scrollPreviewTo],
+  );
+
+  const addBlock = useCallback(
+    (type: BlockType) => insertBlocks([createBlock(type)], 'after-selection'),
+    [insertBlocks],
+  );
+
+  const presetBlocks = useCallback((preset: Preset): EditorBlock[] =>
+    preset.blocks.map((block) => ({
+      id: newBlockId(),
+      type: block.type as string,
+      // Fresh deep copy per insert: the props forms edit nested objects, and
+      // sharing structure with the module-level preset would leak edits.
+      props: structuredClone(block.props),
+    })), []);
+
+  const addPreset = useCallback(
+    (preset: Preset) => insertBlocks(presetBlocks(preset), 'after-selection'),
+    [insertBlocks, presetBlocks],
+  );
+
+  const moveBlock = useCallback(
+    (id: string, delta: -1 | 1) => {
+      applyStructural((current) => {
+        const from = current.findIndex((block) => block.id === id);
+        const to = from + delta;
+        if (from < 0 || to < 0 || to >= current.length) return current;
+        const next = [...current];
+        const [moved] = next.splice(from, 1);
+        next.splice(to, 0, moved);
+        return next;
+      });
+    },
+    [applyStructural],
+  );
+
+  const moveBefore = useCallback(
+    (id: string, beforeId: string | null) => {
+      applyStructural((current) => {
+        const from = current.findIndex((block) => block.id === id);
+        if (from < 0) return current;
+        const without = current.filter((block) => block.id !== id);
+        const at = beforeId ? without.findIndex((block) => block.id === beforeId) : -1;
+        const next = at < 0
+          ? [...without, current[from]]
+          : [...without.slice(0, at), current[from], ...without.slice(at)];
+        // A no-op move (dropped back onto its own slot) must not save.
+        return next.every((block, index) => block === current[index]) ? current : next;
+      });
+    },
+    [applyStructural],
+  );
+
+  const removeBlock = useCallback(
+    (id: string) => {
+      applyStructural(
+        (current) => current.filter((block) => block.id !== id),
+        expandedId === id ? null : undefined,
+      );
+    },
+    [applyStructural, expandedId],
+  );
+
+  const setProps = useCallback(
+    (id: string, props: Record<string, unknown>) => {
+      setBlocks((current) => {
+        pushHistory(current, `form:${id}`);
+        return current.map((block) => (block.id === id ? { ...block, props } : block));
+      });
+      setDirty(true);
+    },
+    [pushHistory],
+  );
+
+  const undo = useCallback(() => {
+    const previous = past.current.pop();
+    if (!previous) return;
+    lastEditKey.current = null;
+    setBlocks((current) => {
+      future.current.push(current);
+      return previous;
+    });
+    syncHistory();
+    void persist(previous, 'Undone.');
+  }, [persist, syncHistory]);
+
+  const redo = useCallback(() => {
+    const next = future.current.pop();
+    if (!next) return;
+    lastEditKey.current = null;
+    setBlocks((current) => {
+      past.current.push(current);
+      return next;
+    });
+    syncHistory();
+    void persist(next, 'Redone.');
+  }, [persist, syncHistory]);
+
+  // -- canvas -> composer messages ----------------------------------------
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as {
+        source?: string; type?: string; id?: string; prop?: string; value?: string;
+        payload?: unknown; beforeId?: unknown; delta?: unknown;
+      };
+      if (data?.source !== 'draft-canvas') return;
+      const beforeId = typeof data.beforeId === 'string' ? data.beforeId : null;
+
+      if (data.type === 'select' && data.id) {
+        setExpandedId(data.id);
+        setTab('customize');
+      }
+      if (data.type === 'insert' && data.payload) {
+        const payload = data.payload as { kind?: string; type?: string; key?: string };
+        const inserted =
+          payload.kind === 'block' && payload.type && isBlockType(payload.type)
+            ? [createBlock(payload.type)]
+            : payload.kind === 'preset'
+              ? (() => {
+                  const preset = PRESETS.find((candidate) => candidate.key === payload.key);
+                  return preset ? presetBlocks(preset) : [];
+                })()
+              : [];
+        insertBlocks(inserted, beforeId);
+      }
+      if (data.type === 'move' && data.id) moveBefore(data.id, beforeId);
+      if (data.type === 'moveStep' && data.id && (data.delta === 1 || data.delta === -1)) {
+        moveBlock(data.id, data.delta);
+      }
+      if (data.type === 'remove' && data.id) removeBlock(data.id);
+      if (data.type === 'text' && data.id && data.prop && typeof data.value === 'string') {
+        const { id, prop, value } = data;
+        setBlocks((current) => {
+          pushHistory(current, `text:${id}:${prop}`);
+          return current.map((block) =>
+            block.id === id ? { ...block, props: { ...block.props, [prop]: value } } : block,
+          );
+        });
+        setDirty(true);
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [insertBlocks, moveBefore, moveBlock, presetBlocks, pushHistory, removeBlock]);
+
+  // -- screens -------------------------------------------------------------
   if (status === 'loading') {
     return (
       <main className="mx-auto w-full max-w-3xl px-4 py-16" data-testid="editor-loading">
@@ -386,167 +491,132 @@ export default function EditorShell({ slug }: { slug: string }) {
   }
 
   const disabled = !hydrated || busy;
+  const selectedIndex = blocks.findIndex((block) => block.id === expandedId);
+  const selected = selectedIndex >= 0 ? blocks[selectedIndex] : null;
 
   return (
-    <main
-      className={`mx-auto w-full px-4 py-6 ${previewSrc ? 'max-w-none' : 'max-w-6xl'}`}
-      data-testid="editor-shell"
-    >
-      <div className="sticky top-[57px] z-30 -mx-4 mb-6 border-b border-neutral-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/90">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-2 truncate text-base font-semibold">
-              {meta?.name ?? slug}
-              {dirty && (
-                <span
-                  data-testid="editor-dirty"
-                  aria-label="Unsaved changes"
-                  className="inline-block h-2 w-2 rounded-full bg-amber-500"
-                />
-              )}
-            </h1>
-            <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-              /{slug} · {blocks.length} blocks ·{' '}
-              <span data-testid="editor-version">
-                {meta?.is_published ? `v${meta.published_version} published` : 'never published'}
-              </span>
-            </p>
+    <main className="flex h-[calc(100vh-57px)]" data-testid="editor-shell">
+      {/* -------- canvas -------- */}
+      <div className="flex flex-1 items-stretch justify-center overflow-hidden bg-neutral-900">
+        {previewSrc ? (
+          <iframe
+            ref={previewFrame}
+            src={previewSrc}
+            title="Page canvas"
+            data-testid="editor-preview-frame"
+            className={`h-full border-0 bg-white transition-all ${mobile ? 'w-[390px]' : 'w-full'}`}
+          />
+        ) : (
+          <div className="m-auto max-w-sm text-center text-sm text-neutral-400">
+            {canvasError ? (
+              <>
+                <p data-testid="canvas-error">The canvas could not open (draft preview unavailable).</p>
+                <button
+                  type="button"
+                  className="mt-4 rounded-full border border-neutral-600 px-4 py-2 text-neutral-200"
+                  onClick={() => openCanvas().catch(() => setCanvasError(true))}
+                >
+                  Retry
+                </button>
+              </>
+            ) : (
+              <p>Opening the page…</p>
+            )}
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={save}
-              disabled={disabled || !dirty}
-              data-testid="editor-save"
-              className="rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-neutral-700 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-            >
-              Save draft
-            </button>
-            <button
-              type="button"
-              onClick={publish}
-              disabled={disabled}
-              data-testid="editor-publish"
-              className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium transition hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
-              Publish
-            </button>
-            <button
-              type="button"
-              onClick={preview}
-              disabled={disabled}
-              data-testid="editor-preview"
-              className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium transition hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
-              Preview
-            </button>
-            <button
-              type="button"
-              onClick={toggleLivePreview}
-              disabled={disabled}
-              data-testid="editor-live-preview"
-              className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium transition hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
-              {previewSrc ? 'Close preview' : 'Live preview'}
-            </button>
-          </div>
+        )}
+      </div>
+
+      {/* -------- sidebar -------- */}
+      <aside className="composer-dark flex w-[340px] shrink-0 flex-col">
+        <div className="flex items-center gap-3 px-3 py-2" style={{ background: '#141217' }}>
+          <button type="button" className="composer-topbtn" title="Undo" data-testid="editor-undo"
+            disabled={disabled || historySizes.past === 0} onClick={undo}>↺</button>
+          <button type="button" className="composer-topbtn" title="Redo" data-testid="editor-redo"
+            disabled={disabled || historySizes.future === 0} onClick={redo}>↻</button>
+          <span className="flex-1" />
+          <button type="button" className="composer-topbtn" title="Mobile preview" data-testid="editor-mobile"
+            onClick={() => setMobile((current) => !current)}
+            style={mobile ? { color: '#fff' } : undefined}>▯</button>
+          <button type="button" className="composer-ghostbtn" data-testid="editor-discard"
+            disabled={disabled} onClick={discard}>Discard</button>
+          <button type="button" className="composer-ghostbtn" data-testid="editor-publish"
+            disabled={disabled} onClick={publish}
+            style={{ border: '1px solid var(--cx-line)', borderRadius: 4, padding: '6px 12px' }}>
+            Publish
+          </button>
+          <button type="button" className="composer-save" data-testid="editor-save"
+            disabled={disabled || !dirty} onClick={save}>Save</button>
         </div>
+
+        <div className="flex items-center gap-2 px-3 py-1.5 text-[11px]" style={{ color: 'var(--cx-mut)', background: '#141217' }}>
+          <Link href="/editor" prefetch={false} data-testid="editor-back" className="hover:underline">← Pages</Link>
+          <span className="truncate">· /{slug}</span>
+          <span data-testid="editor-count">· {blocks.length} blocks</span>
+          <span data-testid="editor-version" className="truncate">
+            · {meta?.is_published ? `v${meta.published_version} published` : 'never published'}
+          </span>
+          {dirty && (
+            <span
+              data-testid="editor-dirty"
+              aria-label="Unsaved changes"
+              className="ml-auto inline-block h-2 w-2 shrink-0 rounded-full bg-amber-400"
+            />
+          )}
+          <button type="button" className="composer-topbtn !text-[11px]" data-testid="editor-preview"
+            disabled={disabled} onClick={openTabPreview} title="Open the draft in a new tab">
+            Open in tab
+          </button>
+        </div>
+
         {notice && (
           <p
             role={notice.kind === 'error' ? 'alert' : 'status'}
             data-testid={notice.kind === 'error' ? 'editor-error' : 'editor-message'}
-            className={`mt-2 text-sm ${
-              notice.kind === 'error'
-                ? 'text-red-700 dark:text-red-400'
-                : 'text-emerald-700 dark:text-emerald-400'
-            }`}
+            className="px-3 py-1.5 text-[12px]"
+            style={{ color: notice.kind === 'error' ? '#f87171' : '#6ee7b7', background: '#141217' }}
           >
             {notice.text}
           </p>
         )}
-      </div>
 
-      {/* Odoo-builder layout when the canvas is open: the PAGE fills the
-          left, and ONE right sidebar holds the block bar — cards (with the
-          Edit forms expanding in place), palette and presets. Closed, the
-          original two-column list + palette layout returns. */}
-      <div
-        className={`grid gap-6 ${
-          previewSrc ? 'lg:grid-cols-[minmax(0,1fr)_24rem]' : 'lg:grid-cols-[1fr_16rem]'
-        }`}
-      >
-        {previewSrc && (
-          <div className="hidden lg:block">
-            <iframe
-              ref={previewFrame}
-              src={previewSrc}
-              title="Draft preview"
-              data-testid="editor-preview-frame"
-              className="sticky top-32 h-[calc(100vh-9.5rem)] w-full rounded-xl border border-neutral-200 bg-white dark:border-neutral-800"
-            />
-          </div>
-        )}
-
-        <div
-          className={
-            previewSrc
-              ? 'lg:sticky lg:top-32 lg:max-h-[calc(100vh-9.5rem)] lg:self-start lg:overflow-y-auto lg:pr-1'
-              : 'contents'
-          }
-        >
-          <div>
-            {blocks.length === 0 ? (
-              <p
-                className="rounded-xl border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700"
-                data-testid="editor-empty"
-              >
-                This page has no blocks yet. Add one from the palette.
-              </p>
-            ) : (
-              <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-                <SortableContext
-                  items={blocks.map((block) => block.id)}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <ul className="space-y-3">
-                    {blocks.map((block, index) => (
-                      <BlockCard
-                        key={block.id}
-                        block={block}
-                        index={index}
-                        count={blocks.length}
-                        expanded={expandedId === block.id}
-                        disabled={disabled}
-                        onToggle={() => {
-                          setExpandedId((current) => (current === block.id ? null : block.id));
-                          if (expandedId !== block.id) scrollPreviewTo(block.id);
-                        }}
-                        onMove={(delta) => move(index, delta)}
-                        onRemove={() => removeBlock(block.id)}
-                      >
-                        <BlockPropsForm
-                          block={block}
-                          onChange={(props) => setProps(block.id, props)}
-                        />
-                      </BlockCard>
-                    ))}
-                  </ul>
-                </SortableContext>
-              </DndContext>
-            )}
-          </div>
-
-          <aside className={previewSrc ? 'mt-4' : 'lg:sticky lg:top-32 lg:self-start'}>
-            <BlockPalette onAdd={addBlock} disabled={disabled} />
-            <PresetPalette onInsert={addPreset} disabled={disabled} />
-            <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
-              {meta?.draft_updated_at
-                ? `Draft last saved ${meta.draft_updated_at} UTC`
-                : 'Draft never saved'}
-            </p>
-          </aside>
+        <div className="grid grid-cols-3" style={{ borderBottom: '1px solid var(--cx-line)' }}>
+          {(['blocks', 'customize', 'theme'] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              className="composer-tab"
+              data-on={tab === name}
+              data-testid={`tab-${name}`}
+              onClick={() => setTab(name)}
+            >
+              {name.toUpperCase()}
+            </button>
+          ))}
         </div>
-      </div>
+
+        <div className="flex-1 overflow-y-auto px-3 pb-6 pt-2">
+          {tab === 'blocks' && (
+            <SnippetPalette
+              onInsertBlock={addBlock}
+              onInsertPreset={addPreset}
+              onDragEnd={notifyCanvasDragEnd}
+              disabled={disabled}
+            />
+          )}
+          {tab === 'customize' && (
+            <CustomizePanel
+              block={selected}
+              index={selectedIndex}
+              count={blocks.length}
+              disabled={disabled}
+              onChange={(props) => selected && setProps(selected.id, props)}
+              onMove={(delta) => selected && moveBlock(selected.id, delta)}
+              onRemove={() => selected && removeBlock(selected.id)}
+            />
+          )}
+          {tab === 'theme' && <ThemeTab onSaved={refreshPreview} />}
+        </div>
+      </aside>
     </main>
   );
 }

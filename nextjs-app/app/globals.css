@@ -212,3 +212,159 @@ h1, h2, h3, h4 {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);
   }
 }
+
+/* --------------------------------------------------------------------------
+   Composer chrome (design v2, 2026-08-03) — the dark Odoo-style sidebar.
+   DELIBERATELY UNLAYERED: these rules must beat Tailwind's layered utilities
+   (the field components inside carry light-mode utility classes), and
+   unlayered CSS wins over every @layer. Scoped under .composer-dark so
+   nothing outside the editor sidebar is touched.
+   -------------------------------------------------------------------------- */
+.composer-dark {
+  --cx-bg: #1f1c22;
+  --cx-bg2: #2a262e;
+  --cx-line: #3a353f;
+  --cx-ink: #e9e6ec;
+  --cx-mut: #9a94a3;
+  --cx-brand: #875a7b;
+  --cx-sel: #8b7cf8;
+  background: var(--cx-bg);
+  color: var(--cx-ink);
+}
+.composer-dark input,
+.composer-dark select,
+.composer-dark textarea {
+  background: var(--cx-bg2);
+  border: 1px solid var(--cx-line);
+  color: var(--cx-ink);
+  border-radius: 6px;
+  font-size: 13px;
+  padding: 7px 10px;
+  width: 100%;
+}
+.composer-dark input:focus,
+.composer-dark select:focus,
+.composer-dark textarea:focus {
+  outline: none;
+  border-color: var(--cx-sel);
+  box-shadow: 0 0 0 3px rgb(139 124 248 / 0.18);
+}
+.composer-dark label { color: var(--cx-mut); }
+.composer-dark button { color: inherit; }
+.composer-input { /* one-off inputs authored for the sidebar itself */ }
+.composer-cat {
+  margin: 14px 2px 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--cx-ink);
+}
+.composer-sechead {
+  margin: 14px -12px 6px;
+  padding: 9px 16px;
+  background: #17151a;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #fff;
+}
+.composer-tile {
+  cursor: grab;
+  text-align: center;
+  background: none;
+  border: none;
+  padding: 0;
+}
+.composer-tile:disabled { opacity: 0.5; }
+.composer-tile-thumb {
+  display: flex;
+  height: 58px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 7px;
+  background: var(--cx-bg2);
+  border: 1px solid var(--cx-line);
+}
+.composer-tile:hover .composer-tile-thumb { border-color: var(--cx-sel); }
+.composer-tile-label {
+  display: block;
+  padding-top: 4px;
+  font-size: 11px;
+  color: var(--cx-mut);
+}
+.composer-preset {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--cx-bg2);
+  border: 1px solid var(--cx-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  cursor: grab;
+  color: var(--cx-ink);
+}
+.composer-preset:hover { border-color: var(--cx-sel); }
+.composer-preset:disabled { opacity: 0.5; }
+.composer-hint {
+  margin-top: 14px;
+  font-size: 11.5px;
+  color: var(--cx-mut);
+  background: var(--cx-bg2);
+  border: 1px solid var(--cx-line);
+  border-radius: 7px;
+  padding: 9px 11px;
+}
+.composer-tab {
+  padding: 12px 0 10px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--cx-mut);
+  cursor: pointer;
+}
+.composer-tab[data-on='true'] { color: #fff; border-bottom-color: #5fd0dd; }
+.composer-topbtn {
+  background: none;
+  border: none;
+  color: var(--cx-mut);
+  font-size: 15px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.composer-topbtn:disabled { opacity: 0.4; }
+.composer-save {
+  background: var(--cx-brand);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.composer-save:disabled { opacity: 0.5; }
+.composer-ghostbtn {
+  background: none;
+  border: none;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+.composer-ghostbtn:disabled { opacity: 0.4; }
+.composer-iconbtn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--cx-line);
+  background: var(--cx-bg2);
+  border-radius: 7px;
+  font-size: 12px;
+  color: var(--cx-ink);
+  cursor: pointer;
+}
+.composer-iconbtn:disabled { opacity: 0.4; }
+.composer-iconbtn.danger { color: #f87171; }
