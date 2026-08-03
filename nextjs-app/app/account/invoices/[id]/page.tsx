@@ -27,7 +27,7 @@ export default async function InvoiceDetailPage({
     <section data-testid="invoice-detail">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold" data-testid="document-name">{invoice.name}</h2>
+          <h2 className="text-xl font-medium tracking-tight" data-testid="document-name">{invoice.name}</h2>
           <p className="mt-1 text-sm opacity-70">
             {formatDate(invoice.invoice_date ?? null)}
             {' · '}
@@ -42,12 +42,12 @@ export default async function InvoiceDetailPage({
           Download PDF
         </a>
       </div>
-      <div className="mt-6 overflow-hidden rounded-xl border border-black/10">
+      <div className="mt-6 overflow-hidden rounded-xl border border-hairline">
         <table className="w-full border-collapse text-sm">
           <tbody>
             {invoice.lines.map((line) => (
               <tr key={line.id} data-testid="document-line"
-                className="border-b border-black/5 last:border-b-0">
+                className="border-b border-hairline last:border-b-0">
                 <td className={`px-4 py-3 ${line.display_type ? 'text-xs font-medium uppercase tracking-wide opacity-60' : ''}`}>
                   {line.label}
                 </td>
@@ -60,7 +60,7 @@ export default async function InvoiceDetailPage({
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-black/10">
+          <tfoot className="border-t border-hairline">
             <tr>
               <td className="px-4 py-3 font-semibold">Total</td>
               <td />

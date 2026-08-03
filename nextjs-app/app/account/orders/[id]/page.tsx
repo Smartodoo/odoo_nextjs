@@ -31,7 +31,7 @@ export default async function OrderDetailPage({
     <section data-testid="order-detail">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold" data-testid="document-name">{order.name}</h2>
+          <h2 className="text-xl font-medium tracking-tight" data-testid="document-name">{order.name}</h2>
           <p className="mt-1 text-sm opacity-70">
             {formatDate(order.date_order ?? null)}
             {' · '}
@@ -46,12 +46,12 @@ export default async function OrderDetailPage({
           Download PDF
         </a>
       </div>
-      <div className="mt-6 overflow-hidden rounded-xl border border-black/10">
+      <div className="mt-6 overflow-hidden rounded-xl border border-hairline">
         <table className="w-full border-collapse text-sm">
           <tbody>
             {order.lines.map((line) => (
               <tr key={line.id} data-testid="document-line"
-                className="border-b border-black/5 last:border-b-0">
+                className="border-b border-hairline last:border-b-0">
                 {/* display_type is falsy on a real line and a string on a
                     section/note heading, which carries no quantity or price. */}
                 <td className={`px-4 py-3 ${line.display_type ? 'text-xs font-medium uppercase tracking-wide opacity-60' : ''}`}>
@@ -66,7 +66,7 @@ export default async function OrderDetailPage({
               </tr>
             ))}
           </tbody>
-          <tfoot className="border-t border-black/10">
+          <tfoot className="border-t border-hairline">
             <tr>
               <td className="px-4 py-2 pt-4 opacity-70">Untaxed</td>
               <td />
