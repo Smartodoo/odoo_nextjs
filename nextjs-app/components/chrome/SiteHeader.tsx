@@ -12,9 +12,14 @@ import type { ThemeTokens } from '@/lib/theme';
  */
 
 const NAV = [
+  { href: '/services', label: 'Services', testid: 'nav-services' },
+  { href: '/industries', label: 'Industries', testid: 'nav-industries' },
+  { href: '/projects', label: 'Projects', testid: 'nav-projects' },
   { href: '/shop', label: 'Products', testid: 'nav-shop' },
   { href: '/blog', label: 'Blog', testid: 'nav-blog' },
   { href: '/events', label: 'Events', testid: 'nav-events' },
+  { href: '/about-us', label: 'About', testid: 'nav-about' },
+  { href: '/contact', label: 'Contact', testid: 'nav-contact' },
 ] as const;
 
 function NavLinks({ className }: { className?: string }) {

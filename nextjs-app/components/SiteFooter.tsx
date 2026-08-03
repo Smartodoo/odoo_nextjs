@@ -3,6 +3,8 @@ import Link from 'next/link';
 import type { ThemeTokens } from '@/lib/theme';
 
 const COLUMNS = [
+  { heading: 'Expertise', links: [['Services', '/services'], ['Industries', '/industries'], ['Projects', '/projects'], ['What is ERP?', '/what-is-erp']] },
+  { heading: 'Company', links: [['About us', '/about-us'], ['Careers', '/careers'], ['Contact', '/contact']] },
   { heading: 'Store', links: [['Shop', '/shop'], ['Cart', '/cart']] },
   { heading: 'Discover', links: [['Blog', '/blog'], ['Events', '/events']] },
   // No /checkout link: it is force-dynamic and per-customer, so from every
@@ -68,7 +70,7 @@ export default function SiteFooter({ tokens }: { tokens: ThemeTokens }) {
   }
   return (
     <footer className="mt-auto border-t border-hairline py-16" style={style} data-testid="site-footer" data-variant="descriptive">
-      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-4 sm:grid-cols-4 sm:px-6 lg:px-8">
+      <div className="mx-auto grid max-w-7xl grid-cols-2 gap-8 px-4 sm:grid-cols-3 lg:grid-cols-6 sm:px-6 lg:px-8">
         <div className="col-span-2 sm:col-span-1">
           <p className="font-heading text-lg font-medium tracking-tight">Shop</p>
           <p className="mt-2 max-w-xs text-sm opacity-70">
