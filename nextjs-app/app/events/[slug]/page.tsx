@@ -35,10 +35,10 @@ export default async function EventPage({ params }: Props) {
   }
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
-      <p className="text-sm opacity-60">
+      <p className="kicker">
         {formatEventRange(event.date_begin, event.date_end, event.date_tz)}
       </p>
-      <h1 className="mt-2 text-4xl font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }} data-testid="event-title">
+      <h1 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl" style={{ color: 'var(--o-cc1-headings)' }} data-testid="event-title">
         {event.name}
       </h1>
       {event.subtitle && <p className="mt-3 text-lg opacity-70">{event.subtitle}</p>}
@@ -50,8 +50,8 @@ export default async function EventPage({ params }: Props) {
       {/* Seats are LIVE data — island only, never in this ISR shell. */}
       <EventSeatsIsland slug={slug} />
       {event.description && <Prose html={event.description} className="mt-10" />}
-      <section className="mt-12">
-        <h2 className="text-xl font-semibold">Tickets</h2>
+      <section className="mt-12 border-t border-hairline pt-8">
+        <h2 className="text-xl font-medium">Tickets</h2>
         <RegisterIsland eventId={event.id} slug={slug} tickets={event.tickets}
           isMultiSlots={event.is_multi_slots} slots={event.slots ?? []} />
       </section>
