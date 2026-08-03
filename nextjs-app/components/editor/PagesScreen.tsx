@@ -162,7 +162,7 @@ export default function PagesScreen() {
                       : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                   }`}
                 >
-                  {page.is_published ? `v${page.published_version} live` : 'draft'}
+                  {page.is_published ? `v${page.published_version} live` : 'not live yet'}
                 </span>
               </Link>
             </li>

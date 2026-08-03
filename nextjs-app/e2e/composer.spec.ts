@@ -218,20 +218,25 @@ test.describe('as an editor', () => {
     expect(body.data.draft.blocks.length).toBe(before.length);
   });
 
-  test('a form edit does NOT change the public page until publish', async ({ page }) => {
+  test('an edit is not public before Save, and IS public after (live-only model)', async ({ page }) => {
     await frame(page).locator('[data-block-type="hero"]').first().click();
     await expect(page.getByTestId('block-form')).toBeVisible();
 
-    const marker = `E2E Draft Only ${Date.now()}`;
+    const marker = `E2E Live ${Date.now()}`;
     await page.getByTestId('block-form').getByLabel(/title/i).first().fill(marker);
     await expect(page.getByTestId('editor-dirty')).toBeVisible();
-    await page.getByTestId('editor-save').click();
-    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
 
-    // The whole point of the draft/published split: saving publishes nothing.
-    const response = await page.request.get('/api/v1/pages/home');
-    const body = await response.json();
-    expect(JSON.stringify(body.data.blocks)).not.toContain(marker);
+    // In-progress edits are the editor's working copy — not public.
+    let response = await page.request.get('/api/v1/pages/home');
+    expect(JSON.stringify((await response.json()).data.blocks)).not.toContain(marker);
+
+    // Save = live (the Publish button is gone by design).
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-message')).toContainText('live');
+    await expect(page.getByTestId('editor-publish')).toHaveCount(0);
+
+    response = await page.request.get('/api/v1/pages/home');
+    expect(JSON.stringify((await response.json()).data.blocks)).toContain(marker);
   });
 
   test('an inserted preset passes server validation on autosave', async ({ page }) => {
@@ -310,6 +315,43 @@ test.describe('as an editor', () => {
     ).toHaveValue('split');
   });
 
+  test('every block type inserts, saves live, and renders publicly', async ({ page }) => {
+    // The stress pass: one page carrying ALL 13 block types, driven through
+    // the real tiles (each insert autosaves through Odoo validation), then
+    // saved live and read back from the public API and the canvas.
+    const ALL_TYPES = [
+      'hero', 'image_text', 'columns', 'feature_grid', 'stats', 'cta',
+      'rich_text', 'testimonials', 'pricing_table', 'faq', 'logo_strip',
+      'newsletter', 'product_grid',
+    ];
+    const slug = `e2e-cms-all-${Date.now()}`;
+    await page.goto('/editor');
+    await page.getByTestId('new-page-name').fill('E2E All Blocks');
+    await page.getByTestId('new-page-slug').fill(slug);
+    await page.getByTestId('new-page-create').click();
+    await expect(frame(page).getByTestId('draft-preview')).toBeVisible({ timeout: 20_000 });
+
+    for (const [index, type] of ALL_TYPES.entries()) {
+      await page.getByTestId('tab-blocks').click();
+      await page.getByTestId(`tile-${type}`).click();
+      await expect(page.getByTestId('editor-count')).toContainText(`${index + 1} blocks`);
+      await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    }
+
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-version')).toContainText('v1 live');
+
+    const response = await page.request.get(`/api/v1/pages/${slug}`);
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    const publicTypes = (body.data.blocks as { type: string }[]).map((block) => block.type);
+    for (const type of ALL_TYPES) expect(publicTypes).toContain(type);
+    // And the canvas renders every one of them as a real section.
+    await expect(frame(page).locator('[data-block-id]')).toHaveCount(ALL_TYPES.length, {
+      timeout: 15_000,
+    });
+  });
+
   test('the whole CMS loop: create a page, insert a preset, publish, public', async ({ page }) => {
     const slug = `e2e-cms-${Date.now()}`;
     await page.goto('/editor');
@@ -327,8 +369,8 @@ test.describe('as an editor', () => {
     await page.getByTestId('tile-preset-story').click();
     await expect(page.getByTestId('editor-count')).toContainText('4 blocks');
     await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
-    await page.getByTestId('editor-publish').click();
-    await expect(page.getByTestId('editor-version')).toContainText('v1 published');
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-version')).toContainText('v1 live');
 
     // A brand-new page was never cached, so the public render is fresh.
     const response = await page.request.get(`/api/v1/pages/${slug}`);

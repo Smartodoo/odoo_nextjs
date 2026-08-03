@@ -256,13 +256,13 @@ export default function ThemeTab({ onSaved }: { onSaved: () => void }) {
               await primeCsrf();
               await putComposerTheme(draft);
               const result = await publishComposerTheme();
-              setStatus(`Theme v${result.version} live`);
+              setStatus(`Saved — theme v${result.version} live`);
             } catch (error) {
               setStatus(error instanceof Error ? error.message : 'Publish failed');
             }
           }}
         >
-          Publish theme
+          Save theme
         </button>
         <span className="text-[12px]" style={{ color: 'var(--cx-mut)' }} data-testid="theme-status">
           {status}
@@ -270,7 +270,7 @@ export default function ThemeTab({ onSaved }: { onSaved: () => void }) {
       </div>
       <p className="composer-hint">
         Every control is a curated choice, so any combination stays on-theme.
-        Changes preview on the canvas as you edit; publishing restyles the
+        Changes preview on the canvas as you edit; saving restyles the
         whole site.
       </p>
     </div>

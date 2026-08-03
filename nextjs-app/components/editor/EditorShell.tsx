@@ -3,8 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiCallError, primeCsrf } from '@/lib/api';
-import { isBlockType, type BlockType, type PageContent } from '@/lib/blocks';
+import { ApiCallError, apiCall, primeCsrf } from '@/lib/api';
+import { isBlockType, type Block as BlockWire, type BlockType, type PageContent } from '@/lib/blocks';
 import { getDraft, mintPreviewToken, publishPage, saveDraft } from '@/lib/composer';
 import { useHydrated } from '@/lib/useHydrated';
 
@@ -195,62 +195,68 @@ export default function EditorShell({ slug }: { slug: string }) {
     [refreshPreview, slug],
   );
 
-  const save = useCallback(() => persist(blocks), [blocks, persist]);
-
-  const publish = useCallback(async () => {
+  /** LIVE-ONLY model (user decision 2026-08-03): Save persists the working
+   *  copy AND makes it live in one act — Odoo's semantics. The draft row
+   *  still exists underneath (the canvas renders it, structural edits
+   *  autosave it), but the author never manages two versions. */
+  const save = useCallback(async () => {
+    const ok = await persist(blocks, 'Saving…');
+    if (!ok) return false;
     setBusy(true);
-    setNotice(null);
     try {
-      await primeCsrf();
-      // Publish copies the DRAFT ROW, not this component's state, so an
-      // unsaved edit would publish the previous draft. Save first, always.
-      const saved = await saveDraft(slug, content());
-      setMeta((current) =>
-        current ? { ...current, draft_updated_at: saved.draft_updated_at } : current,
-      );
-      setDirty(false);
       const result = await publishPage(slug);
       setMeta((current) =>
         current
           ? { ...current, published_version: result.published_version, is_published: true }
           : current,
       );
-      setNotice({ kind: 'info', text: `v${result.published_version} live` });
-      refreshPreview();
+      setNotice({ kind: 'info', text: `Saved — v${result.published_version} live` });
+      return true;
     } catch (error) {
       if (error instanceof ApiCallError && (error.status === 401 || error.status === 403)) {
         setStatus('denied');
-        return;
+        return false;
       }
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Could not publish this page.',
+        text: error instanceof Error ? error.message : 'Could not save this page.',
       });
+      return false;
     } finally {
       setBusy(false);
     }
-  }, [content, refreshPreview, slug]);
+  }, [blocks, persist, slug]);
 
+  /** Discard reverts to the LIVE version (Odoo semantics), not to the last
+   *  autosaved working copy. A never-saved page reverts to empty. */
   const discard = useCallback(async () => {
     setBusy(true);
     setNotice(null);
     try {
-      const payload = await getDraft(slug);
+      let liveBlocks: EditorBlock[] = [];
+      try {
+        const live = await apiCall<{ blocks: BlockWire[] }>(
+          `/api/v1/pages/${encodeURIComponent(slug)}`);
+        liveBlocks = toEditorBlocks(live.blocks);
+      } catch (error) {
+        // 404 = never went live; discarding means an empty page.
+        if (!(error instanceof ApiCallError && error.status === 404)) throw error;
+      }
       pushHistory(blocks);
-      setBlocks(toEditorBlocks(payload.draft?.blocks));
+      setBlocks(liveBlocks);
       setDirty(false);
       setExpandedId(null);
-      setNotice({ kind: 'info', text: 'Reverted to the saved draft.' });
-      refreshPreview();
+      // Persist the reverted copy so the canvas (saved draft) matches.
+      await persist(liveBlocks, 'Reverted to the live version.');
     } catch (error) {
       setNotice({
         kind: 'error',
-        text: error instanceof Error ? error.message : 'Could not reload the draft.',
+        text: error instanceof Error ? error.message : 'Could not revert this page.',
       });
     } finally {
       setBusy(false);
     }
-  }, [blocks, pushHistory, refreshPreview, slug]);
+  }, [blocks, persist, pushHistory, slug]);
 
   const openTabPreview = useCallback(async () => {
     setBusy(true);
@@ -539,13 +545,8 @@ export default function EditorShell({ slug }: { slug: string }) {
             style={mobile ? { color: '#fff' } : undefined}>▯</button>
           <button type="button" className="composer-ghostbtn" data-testid="editor-discard"
             disabled={disabled} onClick={discard}>Discard</button>
-          <button type="button" className="composer-ghostbtn" data-testid="editor-publish"
-            disabled={disabled} onClick={publish}
-            style={{ border: '1px solid var(--cx-line)', borderRadius: 4, padding: '6px 12px' }}>
-            Publish
-          </button>
           <button type="button" className="composer-save" data-testid="editor-save"
-            disabled={disabled || !dirty} onClick={save}>Save</button>
+            disabled={disabled} onClick={save}>Save</button>
         </div>
 
         <div className="flex items-center gap-2 px-3 py-1.5 text-[11px]" style={{ color: 'var(--cx-mut)', background: '#141217' }}>
@@ -553,7 +554,7 @@ export default function EditorShell({ slug }: { slug: string }) {
           <span className="truncate">· /{slug}</span>
           <span data-testid="editor-count">· {blocks.length} blocks</span>
           <span data-testid="editor-version" className="truncate">
-            · {meta?.is_published ? `v${meta.published_version} published` : 'never published'}
+            · {meta?.is_published ? `v${meta.published_version} live` : 'not live yet'}
           </span>
           {dirty && (
             <span
