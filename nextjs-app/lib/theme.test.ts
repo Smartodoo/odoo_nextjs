@@ -96,5 +96,5 @@ test('font and button tokens are emitted', () => {
   const vars = resolveCssVariables(valid);
   assert.equal(vars['--theme-radius'], valid.buttons.radius);
   assert.ok(vars['--theme-font-body'].includes('--font-inter'));
-  assert.ok(vars['--theme-font-headings'].includes('--font-inter-tight'));
+  assert.ok(vars['--theme-font-headings'].includes('--font-noto-serif'));
 });

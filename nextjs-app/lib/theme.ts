@@ -68,7 +68,7 @@ export const DEFAULT_THEME: ThemeTokens = {
     cc3: { bg: 'o-color-2' }, cc4: { bg: 'o-color-1' },
     cc5: { bg: 'o-color-5' },
   },
-  fonts: { body: 'Inter', headings: 'Inter Tight' },
+  fonts: { body: 'Inter', headings: 'Noto Serif' },
   layout: { header: 'default', footer: 'descriptive', menu_cc: 1, footer_cc: 1 },
   buttons: { primary_style: 'fill', secondary_style: 'outline', radius: '0.5rem' },
 };
