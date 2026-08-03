@@ -64,7 +64,7 @@ export default function NewsletterIsland() {
           placeholder="you@example.com"
           onChange={(event) => setEmail(event.target.value)}
           data-testid="newsletter-email"
-          className="w-full rounded-full border border-neutral-300 px-5 py-2.5 text-sm outline-none transition focus:border-neutral-900"
+          className="input-theme rounded-full px-5 py-2.5"
         />
         <button
           type="submit"

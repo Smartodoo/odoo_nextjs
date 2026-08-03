@@ -46,16 +46,19 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div
           className={`mb-10 flex items-baseline gap-4 ${
-            props.title ? 'justify-between' : 'justify-end'
+            props.title || props.kicker ? 'justify-between' : 'justify-end'
           }`}
         >
-          {props.title && (
-            <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl" style={{ color: 'var(--o-cc1-headings)' }}>{props.title}</h2>
-          )}
+          <div>
+            {props.kicker && <p className="kicker mb-3">{props.kicker}</p>}
+            {props.title && (
+              <h2 className="text-3xl font-medium tracking-tight sm:text-4xl" style={{ color: 'var(--o-cc1-headings)' }}>{props.title}</h2>
+            )}
+          </div>
           <Link
             href="/shop"
             prefetch={false}
-            className="shrink-0 text-sm font-medium opacity-70 underline-offset-4 hover:underline"
+            className="link-editorial shrink-0 text-sm font-medium"
           >
             All products
           </Link>
@@ -74,11 +77,11 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
                     className="h-full w-full object-cover object-center transition-transform duration-300 ease-out group-hover:scale-105"
                   />
                 </div>
-                <h3 className="mt-4 text-sm font-medium group-hover:underline group-hover:underline-offset-4">
+                <h3 className="mt-4 font-heading text-sm font-medium group-hover:underline group-hover:underline-offset-4">
                   {product.name}
                 </h3>
                 {/* Anonymous list price only — the shared cache stays anonymous. */}
-                <p className="mt-1 text-sm opacity-60">
+                <p className="kicker mt-1">
                   {formatMoney(product.list_price, product.currency)}
                 </p>
               </Link>
