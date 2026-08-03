@@ -8,16 +8,19 @@ const GRID_BY_COUNT = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3',
 export default function Columns(props: BlockProps<'columns'>) {
   const columns = GRID_BY_COUNT[Math.min(props.columns.length, 4)];
   return (
-    <section className="py-12 sm:py-20">
-      <div className={`mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:px-8 ${columns}`}>
-        {props.columns.map((column, index) => (
-          <div key={index}>
-            {column.heading && (
-              <h3 className="mb-3 text-lg font-semibold tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>{column.heading}</h3>
-            )}
-            <Prose html={column.html} className="opacity-70" />
-          </div>
-        ))}
+    <section className="py-20 sm:py-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {props.kicker && <p className="kicker mb-10">{props.kicker}</p>}
+        <div className={`grid grid-cols-1 gap-10 ${columns}`}>
+          {props.columns.map((column, index) => (
+            <div key={index} className="border-t border-hairline pt-6">
+              {column.heading && (
+                <h3 className="mb-3 text-lg font-medium tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>{column.heading}</h3>
+              )}
+              <Prose html={column.html} className="opacity-70" />
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
