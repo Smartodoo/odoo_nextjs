@@ -25,3 +25,6 @@ data_dir/
 
 # Superpowers visual-companion sessions
 .superpowers/
+
+# Claude Code local (per-machine) settings
+.claude/settings.local.json
