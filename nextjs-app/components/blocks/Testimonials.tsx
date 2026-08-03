@@ -9,7 +9,7 @@ export default function Testimonials(props: BlockProps<'testimonials'>) {
           {props.items.map((item, index) => (
             <figure key={index} className="flex flex-col border-t border-hairline pt-6">
               <blockquote className="grow font-heading text-lg font-medium leading-7 text-balance">
-                "{item.quote}"
+                “{item.quote}”
               </blockquote>
               <figcaption className="mt-6 text-sm">
                 <span className="block font-medium">{item.author}</span>
