@@ -8,12 +8,12 @@ import type { BlockProps } from '@/lib/blocks';
 export default function LogoStrip(props: BlockProps<'logo_strip'>) {
   return (
     <section
-      className="border-b border-neutral-200 py-12"
+      className="border-y border-hairline py-12"
       style={{ backgroundColor: 'var(--o-cc2-bg)', color: 'var(--o-cc2-text)' }}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {props.title && (
-          <p className="mb-8 text-center text-xs font-semibold uppercase tracking-[0.2em] opacity-70">
+          <p className="kicker mb-8 text-center">
             {props.title}
           </p>
         )}

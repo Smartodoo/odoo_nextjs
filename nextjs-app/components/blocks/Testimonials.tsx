@@ -2,33 +2,22 @@ import type { BlockProps } from '@/lib/blocks';
 
 export default function Testimonials(props: BlockProps<'testimonials'>) {
   return (
-    <section className="py-16 sm:py-24">
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 sm:px-6 md:grid-cols-2 lg:grid-cols-3 lg:px-8">
-        {props.items.map((item, index) => (
-          <figure
-            key={index}
-            className="flex flex-col rounded-2xl border border-black/10 p-6 transition duration-200 hover:border-black/20 hover:shadow-md"
-          >
-            <span aria-hidden className="text-3xl leading-none text-brand">&ldquo;</span>
-            <blockquote className="mt-2 grow text-sm leading-6 text-neutral-700">
-              {item.quote}
-            </blockquote>
-            <figcaption className="mt-6 flex items-center gap-3 text-sm">
-              <span
-                aria-hidden
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-xs font-semibold uppercase text-brand"
-              >
-                {item.author.trim().charAt(0)}
-              </span>
-              <span>
+    <section className="py-20 sm:py-28">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        {props.kicker && <p className="kicker mb-10">{props.kicker}</p>}
+        <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
+          {props.items.map((item, index) => (
+            <figure key={index} className="flex flex-col border-t border-hairline pt-6">
+              <blockquote className="grow font-heading text-lg font-medium leading-7 text-balance">
+                "{item.quote}"
+              </blockquote>
+              <figcaption className="mt-6 text-sm">
                 <span className="block font-medium">{item.author}</span>
-                {item.role && (
-                  <span className="block opacity-60">{item.role}</span>
-                )}
-              </span>
-            </figcaption>
-          </figure>
-        ))}
+                {item.role && <span className="kicker mt-1 block">{item.role}</span>}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
       </div>
     </section>
   );

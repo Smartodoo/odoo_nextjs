@@ -11,26 +11,31 @@ const GRID_BY_COUNT = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3',
 export default function PricingTable(props: BlockProps<'pricing_table'>) {
   const columns = GRID_BY_COUNT[Math.min(props.plans.length, 4)];
   return (
-    <section className="py-16 sm:py-24">
+    <section className="py-20 sm:py-28">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {props.title && (
-          <h2 className="mb-12 text-center text-3xl font-semibold tracking-tight text-balance sm:mb-16 sm:text-4xl">
-            {props.title}
-          </h2>
+        {(props.kicker || props.title) && (
+          <div className="mb-12 text-center sm:mb-16">
+            {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
+            {props.title && (
+              <h2 className="text-3xl font-medium tracking-tight text-balance sm:text-4xl">
+                {props.title}
+              </h2>
+            )}
+          </div>
         )}
         <div className={`mx-auto grid max-w-5xl grid-cols-1 gap-6 ${columns}`}>
           {props.plans.map((plan, index) => (
             <div
               key={index}
-              className={`flex flex-col rounded-2xl border p-8 transition ${
+              className={`flex flex-col p-8 ${
                 plan.highlighted
-                  ? 'border-transparent bg-surface shadow-xl ring-2 ring-brand'
-                  : 'border-neutral-200/80 hover:border-neutral-300 hover:shadow-md'
+                  ? 'rounded-2xl bg-surface shadow-xl ring-2 ring-brand'
+                  : 'border-t border-hairline'
               }`}
               style={plan.highlighted ? { color: 'var(--o-cc2-text)' } : undefined}
             >
-              <h3 className="text-base font-semibold tracking-tight">{plan.name}</h3>
-              <p className="mt-4 text-4xl font-semibold tracking-tight">{plan.price}</p>
+              <h3 className="kicker">{plan.name}</h3>
+              <p className="mt-5 font-heading text-4xl font-medium tracking-tight">{plan.price}</p>
               {plan.period && (
                 <p className="mt-1 text-sm opacity-60">{plan.period}</p>
               )}
