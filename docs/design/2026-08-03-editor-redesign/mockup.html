@@ -2,123 +2,136 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Composer redesign — canvas-first editor mockup</title>
+<title>Composer redesign — Odoo-builder style</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
-    --accent: #4f46e5;
-    --accent-soft: rgba(79,70,229,.55);
+    --side-bg: #1f1c22;         /* dark panel like Odoo */
+    --side-bg2: #2a262e;
+    --side-line: #3a353f;
+    --side-ink: #e9e6ec;
+    --side-mut: #9a94a3;
+    --brand: #875a7b;           /* Odoo primary */
+    --sel: #8b7cf8;             /* selection accent on canvas */
     --ink: #171717;
-    --muted: #737373;
-    --line: #e5e5e5;
-    --bg: #f5f5f4;
-    --panel: #ffffff;
-    --serif: Georgia, 'Times New Roman', serif;
   }
   * { box-sizing: border-box; margin: 0; }
-  body { font: 14px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); background: #e7e5e4; }
+  body { font: 14px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); background: #d6d3d1; }
 
-  /* ---- mockup chrome (not part of the product) ---- */
+  /* ---- mockup chrome (not the product) ---- */
   .mock-nav { display: flex; gap: 8px; align-items: center; padding: 14px 20px; }
   .mock-nav strong { margin-right: 12px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: #57534e; }
-  .mock-nav button { border: 1px solid #d6d3d1; background: #fff; border-radius: 999px; padding: 7px 16px; font-size: 13px; cursor: pointer; }
+  .mock-nav button { border: 1px solid #a8a29e; background: #fff; border-radius: 999px; padding: 7px 16px; font-size: 13px; cursor: pointer; }
   .mock-nav button.active { background: #1c1917; color: #fff; border-color: #1c1917; }
   .mock-nav label { margin-left: auto; font-size: 12px; color: #57534e; display: flex; gap: 6px; align-items: center; cursor: pointer; }
-  .screen { display: none; margin: 0 20px 40px; border: 1px solid #d6d3d1; border-radius: 14px; overflow: hidden; background: var(--bg); box-shadow: 0 20px 50px rgba(0,0,0,.12); }
+  .screen { display: none; margin: 0 20px 40px; border-radius: 10px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,.25); }
   .screen.on { display: block; }
-
-  /* ---- annotations ---- */
-  .note { position: absolute; z-index: 50; width: 22px; height: 22px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: default; }
+  .note { position: absolute; z-index: 90; width: 22px; height: 22px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(0,0,0,.4); }
   body:not(.notes) .note, body:not(.notes) .legend { display: none; }
-  .legend { margin: 0 20px 30px; padding: 16px 20px; background: #fff; border: 1px solid #d6d3d1; border-radius: 12px; font-size: 13px; columns: 2; gap: 40px; }
+  .legend { margin: 0 20px 30px; padding: 16px 20px; background: #fff; border: 1px solid #a8a29e; border-radius: 12px; font-size: 13px; columns: 2; gap: 40px; }
   .legend li { margin-bottom: 8px; break-inside: avoid; }
   .legend b { color: #dc2626; }
 
-  /* ---- product top bar ---- */
-  .topbar { display: flex; align-items: center; gap: 14px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; }
-  .topbar .back { color: var(--muted); text-decoration: none; font-size: 13px; }
-  .topbar .title { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: #f59e0b; }
-  .topbar .meta { color: var(--muted); font-size: 12px; }
-  .topbar .actions { margin-left: auto; display: flex; gap: 8px; }
-  .btn { border-radius: 999px; padding: 7px 16px; font-size: 13px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
-  .btn.primary { background: #1c1917; border-color: #1c1917; color: #fff; }
-  .btn.ghost { border-color: transparent; color: var(--muted); }
+  /* ================= EDITOR FRAME ================= */
+  .editor { display: grid; grid-template-columns: 1fr 340px; height: 680px; position: relative; background: #0e0d10; }
 
-  /* ---- editor body: canvas + sidebar ---- */
-  .editor { display: grid; grid-template-columns: 1fr 300px; height: 640px; position: relative; }
-  .canvas-wrap { overflow-y: auto; padding: 18px; position: relative; }
-  .canvas { background: #fff; border-radius: 10px; box-shadow: 0 2px 14px rgba(0,0,0,.09); overflow: hidden; position: relative; min-height: 100%; }
+  /* ---- canvas: the real page, full bleed ---- */
+  .canvas { overflow-y: auto; position: relative; background: #101014; }
+  .site { min-height: 100%; background: #101014; color: #ece9e2; position: relative; }
+  .site-nav { display: flex; align-items: center; gap: 26px; padding: 22px 44px; font-size: 14px; }
+  .site-nav .links { display: flex; gap: 26px; color: #d8d4cb; }
+  .gold-btn { margin-left: auto; background: #b3a069; color: #17130a; border-radius: 999px; padding: 12px 26px; font-weight: 600; font-size: 14px; }
+  .hero { padding: 60px 44px 70px; position: relative; }
+  .hero .brand { color: #b3a069; font-size: 26px; margin-bottom: 26px; }
+  .hero h1 { font-size: 54px; line-height: 1.06; font-weight: 700; letter-spacing: -.01em; max-width: 640px; }
+  .hero p { margin-top: 26px; max-width: 560px; color: #cfccc4; font-size: 17px; line-height: 1.6; }
+  .hero .row { display: flex; gap: 16px; margin-top: 34px; }
+  .ghost-btn { border: 1px solid #efece4; border-radius: 999px; padding: 12px 26px; font-weight: 600; font-size: 14px; }
+  .band { border-top: 1px solid #26242a; padding: 44px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 30px; }
+  .band .cell b { display: block; font-size: 15px; margin-bottom: 6px; }
+  .band .cell span { color: #a6a29a; font-size: 13px; }
 
-  /* fake rendered page */
-  .site-head { display: flex; justify-content: space-between; padding: 14px 28px; border-bottom: 1px solid #eee; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #555; }
-  .blk { position: relative; padding: 44px 48px; }
-  .blk + .blk { border-top: 1px solid #f0f0f0; }
-  .kicker { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: #999; font-weight: 600; margin-bottom: 10px; }
-  .blk h1 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; letter-spacing: -.01em; max-width: 480px; }
-  .blk h2 { font-family: var(--serif); font-weight: 500; font-size: 22px; letter-spacing: -.01em; }
-  .blk p.sub { color: #666; margin-top: 12px; max-width: 420px; font-size: 13px; }
-  .cta-row { margin-top: 20px; display: flex; gap: 14px; align-items: center; }
-  .pill { background: #7ED1ED; border-radius: 8px; padding: 9px 18px; font-size: 12px; font-weight: 600; }
-  .link { font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
-  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 24px; }
-  .grid3 .cell { border-top: 1px solid #e8e8e8; padding-top: 12px; font-size: 12px; }
-  .cell b { display: block; margin-bottom: 4px; font-size: 12.5px; }
-  .cell span { color: #777; }
-
-  /* canvas editing chrome */
-  .blk.hover { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
-  .blk.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .blk .tag { position: absolute; top: -1px; left: -1px; background: var(--accent); color: #fff; font-size: 10px; font-weight: 600; letter-spacing: .06em; padding: 3px 8px; border-radius: 0 0 6px 0; z-index: 5; }
-  .editable-demo { outline: 1px dashed var(--accent-soft); outline-offset: 3px; position: relative; }
-  .caret { display: inline-block; width: 1.5px; height: 1em; background: var(--accent); vertical-align: -0.15em; animation: blink 1s steps(1) infinite; }
+  /* canvas edit chrome */
+  .sel { outline: 2px solid var(--sel); outline-offset: -2px; position: relative; }
+  .sel .tag { position: absolute; top: 0; left: 0; background: var(--sel); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .08em; padding: 3px 9px; border-radius: 0 0 7px 0; z-index: 5; }
+  .sel .handles { position: absolute; top: -14px; right: 14px; display: flex; gap: 6px; z-index: 6; }
+  .handle { width: 28px; height: 28px; border-radius: 7px; background: #fff; color: #333; display: flex; align-items: center; justify-content: center; font-size: 13px; box-shadow: 0 3px 10px rgba(0,0,0,.4); cursor: grab; }
+  .handle.danger { color: #dc2626; }
+  .editable { outline: 1px dashed rgba(139,124,248,.6); outline-offset: 3px; }
+  .caret { display: inline-block; width: 2px; height: .95em; background: var(--sel); vertical-align: -0.12em; animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
-  .drop-line { position: absolute; left: 18px; right: 18px; height: 3px; background: var(--accent); border-radius: 2px; z-index: 20; box-shadow: 0 0 0 3px rgba(79,70,229,.18); }
-  .drag-ghost { position: absolute; z-index: 30; background: #fff; border: 1px solid var(--accent); border-radius: 10px; padding: 10px 14px; font-size: 12px; font-weight: 600; box-shadow: 0 12px 30px rgba(0,0,0,.22); transform: rotate(-2deg); display: flex; gap: 8px; align-items: center; }
+  .dropzone { margin: 0 26px; border: 2px dashed var(--sel); border-radius: 10px; background: rgba(139,124,248,.10); height: 56px; display: flex; align-items: center; justify-content: center; color: #b9b0ff; font-size: 12.5px; font-weight: 600; letter-spacing: .04em; }
+  .drag-ghost { position: absolute; z-index: 40; background: #2a262e; border: 1px solid var(--sel); border-radius: 10px; padding: 8px; width: 118px; box-shadow: 0 16px 40px rgba(0,0,0,.5); transform: rotate(-2deg); }
+  .drag-ghost .thumb { height: 48px; border-radius: 6px; background: #3a353f; }
+  .drag-ghost .lb { color: #e9e6ec; font-size: 11px; text-align: center; padding-top: 6px; }
+  .tip { position: absolute; z-index: 40; background: #fff; color: #333; border-radius: 8px; padding: 12px 16px; font-size: 13.5px; width: 300px; box-shadow: 0 14px 40px rgba(0,0,0,.45); }
+  .tip b { font-weight: 700; }
 
-  /* ---- right sidebar ---- */
-  .sidebar { background: var(--panel); border-left: 1px solid var(--line); display: flex; flex-direction: column; position: relative; }
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); }
-  .tabs button { padding: 11px 0; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; background: none; border: none; color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
-  .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
-  .side-body { padding: 14px; overflow-y: auto; flex: 1; }
-  .side-h { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 4px 0 10px; }
-  .snips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .snip { border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px 8px; text-align: center; font-size: 11px; cursor: grab; background: #fff; }
-  .snip:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(79,70,229,.15); }
-  .snip .pic { height: 34px; border-radius: 6px; background: #f5f5f4; margin-bottom: 7px; display: flex; align-items: center; justify-content: center; color: #a8a29e; }
-  .snip .pic svg { width: 26px; height: 22px; }
-  .presets { margin-top: 18px; }
-  .preset { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-bottom: 8px; cursor: grab; background: #fff; }
-  .preset:hover { border-color: var(--accent); }
-  .preset b { font-size: 12px; display: block; }
-  .preset span { font-size: 11px; color: var(--muted); }
-  .hint { margin-top: 14px; font-size: 11.5px; color: var(--muted); background: #fafaf9; border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; }
+  /* ================= SIDEBAR ================= */
+  .sidebar { background: var(--side-bg); color: var(--side-ink); display: flex; flex-direction: column; position: relative; border-left: 1px solid #000; }
+  .side-top { display: flex; align-items: center; gap: 14px; padding: 10px 12px; background: #141217; }
+  .side-top .ico { color: var(--side-mut); font-size: 15px; cursor: pointer; }
+  .side-top .sp { flex: 1; }
+  .side-top .discard { color: #fff; font-size: 13.5px; cursor: pointer; }
+  .side-top .save { background: var(--brand); color: #fff; border-radius: 4px; padding: 8px 18px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  .tabs button { padding: 13px 0 11px; font-size: 12px; font-weight: 700; letter-spacing: .08em; background: none; border: none; color: var(--side-mut); cursor: pointer; border-bottom: 2px solid transparent; }
+  .tabs button.on { color: #fff; border-bottom-color: #5fd0dd; }
+  .search { margin: 10px 12px; background: var(--side-bg2); border: 1px solid var(--side-line); border-radius: 6px; padding: 8px 11px; color: var(--side-mut); font-size: 13px; font-style: italic; }
+  .side-body { padding: 4px 12px 20px; overflow-y: auto; flex: 1; }
+  .cat { font-size: 12.5px; color: var(--side-ink); margin: 14px 2px 8px; font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 9px; }
+  .tile { cursor: grab; }
+  .tile .thumb { height: 64px; border-radius: 7px; background: var(--side-bg2); border: 1px solid var(--side-line); display: flex; align-items: center; justify-content: center; padding: 8px; }
+  .tile:hover .thumb { border-color: var(--sel); }
+  .tile .lb { font-size: 11px; color: var(--side-mut); text-align: center; padding-top: 5px; }
+  .thumb svg { width: 100%; height: 100%; }
+  .presetlist .tile { display: flex; gap: 10px; align-items: center; background: var(--side-bg2); border: 1px solid var(--side-line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; }
+  .presetlist .tile:hover { border-color: var(--sel); }
+  .presetlist b { display: block; font-size: 12.5px; color: var(--side-ink); }
+  .presetlist span { font-size: 11px; color: var(--side-mut); }
 
-  /* customize tab */
-  .sel-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; background: #fafaf9; }
-  .sel-head b { font-size: 13px; flex: 1; }
-  .icon-btn { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: #fff; border-radius: 7px; cursor: pointer; font-size: 12px; color: #57534e; }
-  .icon-btn.danger { color: #dc2626; }
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
-  .field input, .field select, .field textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font-size: 13px; font-family: inherit; background: #fff; }
-  .field .synced { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+  /* customize + theme tabs */
+  .sel-name { display: flex; align-items: center; gap: 8px; margin: 14px 2px 12px; font-size: 13.5px; font-weight: 700; color: #fff; }
+  .sel-name .chip { background: var(--sel); border-radius: 4px; font-size: 10px; padding: 2px 7px; letter-spacing: .06em; }
+  .f { margin-bottom: 12px; }
+  .f label { display: block; font-size: 11.5px; color: var(--side-mut); margin-bottom: 5px; }
+  .f input, .f select, .f textarea { width: 100%; background: var(--side-bg2); border: 1px solid var(--side-line); color: var(--side-ink); border-radius: 6px; padding: 8px 10px; font-size: 13px; font-family: inherit; }
+  .f .synced { border-color: var(--sel); box-shadow: 0 0 0 3px rgba(139,124,248,.18); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--side-bg2); border: 1px solid var(--side-line); border-radius: 6px; overflow: hidden; }
+  .seg span { padding: 8px 0; text-align: center; font-size: 12px; color: var(--side-mut); cursor: pointer; }
+  .seg span.on { background: var(--brand); color: #fff; }
+  .swatches { display: flex; gap: 8px; }
+  .sw { width: 34px; height: 34px; border-radius: 7px; border: 1px solid var(--side-line); }
+  .hint { margin-top: 14px; font-size: 11.5px; color: var(--side-mut); background: var(--side-bg2); border: 1px solid var(--side-line); border-radius: 7px; padding: 9px 11px; }
 
-  /* ---- pages screen ---- */
-  .pages-wrap { max-width: 720px; margin: 0 auto; padding: 36px 20px 60px; }
-  .pages-wrap h1 { font-size: 20px; display: flex; align-items: center; }
+  /* odoo-style settings rows (Theme tab) */
+  .sechead { background: #17151a; margin: 0 -12px; padding: 10px 16px; font-size: 14.5px; font-weight: 600; color: #fff; }
+  .srow { display: flex; align-items: center; gap: 10px; padding: 9px 2px; }
+  .srow > label { flex: 1; font-size: 13px; color: var(--side-ink); display: flex; align-items: center; gap: 6px; }
+  .srow .arr { color: var(--side-mut); font-size: 9px; }
+  .chipval { background: #4a4552; color: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12.5px; min-width: 64px; text-align: center; }
+  .chipval small { color: var(--side-mut); margin-left: 4px; }
+  .selval { background: #4a4552; color: #fff; border-radius: 6px; padding: 6px 12px; font-size: 12.5px; min-width: 130px; display: flex; }
+  .selval::after { content: '▾'; margin-left: auto; color: var(--side-mut); }
+  .btnval { background: var(--brand); color: #fff; border-radius: 6px; padding: 7px 14px; font-size: 12.5px; min-width: 150px; text-align: center; }
+  .swrow { display: flex; gap: 9px; align-items: center; }
+  .swrow .lbl { font-size: 12px; color: var(--side-mut); font-style: italic; margin-right: 2px; }
+  .sw2 { width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid #55505e; }
+
+  /* pages screen (kept light) */
+  .pages-wrap { max-width: 720px; margin: 0 auto; padding: 36px 20px 60px; background: #f5f5f4; }
+  .pages-shell { background: #f5f5f4; }
+  .pages-wrap h1 { font-size: 20px; display: flex; }
   .pages-wrap h1 a { margin-left: auto; font-size: 13px; font-weight: 400; }
-  .newpage { border: 1px solid var(--line); background: #fff; border-radius: 12px; padding: 16px; margin-top: 20px; position: relative; }
+  .newpage { border: 1px solid #d6d3d1; background: #fff; border-radius: 12px; padding: 16px; margin-top: 20px; }
   .newpage .row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; margin-top: 10px; }
-  .newpage input { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
-  .newpage input.slug { font-family: ui-monospace, monospace; color: #57534e; }
-  .plist { margin-top: 20px; border: 1px solid var(--line); background: #fff; border-radius: 12px; overflow: hidden; position: relative; }
-  .prow { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid #f0f0f0; cursor: pointer; }
-  .prow:last-child { border-bottom: 0; }
-  .prow:hover { background: #fafaf9; }
+  .newpage input { border: 1px solid #d6d3d1; border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+  .cr { background: #1c1917; color: #fff; border-radius: 8px; border: 0; padding: 8px 18px; font-size: 13px; }
+  .plist { margin-top: 20px; border: 1px solid #d6d3d1; background: #fff; border-radius: 12px; overflow: hidden; }
+  .prow { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid #f0f0f0; }
   .prow .nm b { display: block; font-size: 13.5px; }
-  .prow .nm span { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .prow .nm span { font-size: 11.5px; color: #78716c; font-family: ui-monospace, monospace; }
   .status { margin-left: auto; font-size: 11px; padding: 3px 10px; border-radius: 999px; }
   .status.live { background: #d1fae5; color: #065f46; }
   .status.draft { background: #fef3c7; color: #92400e; }
@@ -127,27 +140,28 @@
 <body class="notes">
 
 <div class="mock-nav">
-  <strong>Composer redesign</strong>
+  <strong>Composer redesign v2</strong>
   <button class="active" data-s="s1">1 · Pages</button>
-  <button data-s="s2">2 · Editor — Blocks tab (dragging)</button>
-  <button data-s="s3">3 · Editor — Customize tab (editing)</button>
+  <button data-s="s2">2 · Blocks (dragging)</button>
+  <button data-s="s3">3 · Customize (selected)</button>
+  <button data-s="s4">4 · Theme</button>
   <label><input type="checkbox" checked onchange="document.body.classList.toggle('notes', this.checked)"> annotations</label>
 </div>
 
-<!-- ============ SCREEN 1 : PAGES ============ -->
-<section class="screen on" id="s1">
+<!-- ============ 1 · PAGES ============ -->
+<section class="screen on pages-shell" id="s1">
   <div class="pages-wrap">
     <h1>Pages <a href="#">Theme</a></h1>
-    <div class="newpage">
+    <div class="newpage" style="position:relative;">
       <div class="note" style="top:-11px; right:-11px;">1</div>
       <div style="font-size:12px; font-weight:700;">New page</div>
       <div class="row">
         <input placeholder="Page name" value="Our services">
-        <input class="slug" value="our-services">
-        <button class="btn primary">Create</button>
+        <input style="font-family:ui-monospace,monospace;color:#57534e;" value="our-services">
+        <button class="cr">Create</button>
       </div>
     </div>
-    <div class="plist">
+    <div class="plist" style="position:relative;">
       <div class="note" style="top:10px; left:-11px;">2</div>
       <div class="prow"><span class="nm"><b>Home</b><span>/home</span></span><span class="status live">v8 live</span></div>
       <div class="prow"><span class="nm"><b>About us</b><span>/about-us</span></span><span class="status live">v2 live</span></div>
@@ -156,150 +170,251 @@
   </div>
 </section>
 
-<!-- ============ SCREEN 2 : EDITOR, BLOCKS TAB, MID-DRAG ============ -->
+<!-- shared canvas markup helper (duplicated per screen for a static file) -->
+
+<!-- ============ 2 · BLOCKS TAB, MID-DRAG ============ -->
 <section class="screen" id="s2">
-  <div class="topbar">
-    <a class="back" href="#">← Pages</a>
-    <span class="title">Home <span class="dot" title="unsaved"></span></span>
-    <span class="meta">/home · v8 published</span>
-    <div class="actions">
-      <button class="btn ghost">List view</button>
-      <button class="btn ghost">Open in tab</button>
-      <button class="btn">Publish</button>
-      <button class="btn primary">Save</button>
-    </div>
-    <div class="note" style="top:8px; right:330px;">3</div>
-  </div>
   <div class="editor">
-    <div class="canvas-wrap">
-      <div class="canvas">
-        <div class="site-head"><span>Shop</span><span>Services · Blog · Cart</span></div>
-        <div class="blk">
-          <div class="kicker">Now available</div>
-          <h1>Your store, without limits</h1>
-          <p class="sub">One platform for catalog, cart, checkout, content and events.</p>
-          <div class="cta-row"><span class="pill">Browse the shop</span><span class="link">Read the blog →</span></div>
+    <div class="canvas">
+      <div class="site">
+        <div class="site-nav">
+          <div class="links"><span>Our Programs</span><span>Our Projects</span><span>Blog</span><span>eLearning</span></div>
+          <span class="gold-btn">Contact Us</span>
         </div>
-        <div class="drop-line" style="top: 218px;"></div>
-        <div class="note" style="top: 206px; left: 4px;">5</div>
-        <div class="blk hover">
-          <h2>Everything a modern shop needs</h2>
-          <div class="grid3">
-            <div class="cell"><b>🛒 Real carts</b><span>Prices from the ERP.</span></div>
-            <div class="cell"><b>🎨 On brand</b><span>One theme everywhere.</span></div>
-            <div class="cell"><b>🔒 One truth</b><span>No copies of stock.</span></div>
-          </div>
+        <div class="hero">
+          <div class="brand">Taqat</div>
+          <h1>Sustainable Solutions Humanitarian Initiatives!</h1>
+          <p>A journey with a clear objective: to provide innovative solutions for governmental and non-governmental organizations.</p>
+          <div class="row"><span class="ghost-btn">About Taqat</span><span class="gold-btn" style="margin-left:0;">Contact Us</span></div>
         </div>
-        <div class="drag-ghost" style="top: 190px; left: 330px;">☰ Call to action</div>
-        <div class="note" style="top: 186px; left: 300px;">4</div>
+        <div class="dropzone">Drop “Numbers” here</div>
+        <div class="note" style="top:472px; left:10px;">4</div>
+        <div class="band">
+          <div class="cell"><b>Guided setup</b><span>From zero to live without config.</span></div>
+          <div class="cell"><b>On brand</b><span>One theme, every page.</span></div>
+          <div class="cell"><b>One truth</b><span>Prices come from the ERP.</span></div>
+        </div>
+        <div class="drag-ghost" style="top: 400px; left: 58%;">
+          <div class="thumb"></div><div class="lb">Numbers</div>
+        </div>
+        <div class="tip" style="top: 330px; left: 46%;">Drag the <b>Numbers</b> building block and drop it where the line shows.</div>
+        <div class="note" style="top:392px; left:55%;">3</div>
       </div>
     </div>
+
     <aside class="sidebar">
-      <div class="tabs">
-        <button class="on">Blocks</button>
-        <button>Customize</button>
+      <div class="side-top">
+        <span class="ico">↺</span><span class="ico">↻</span>
+        <span class="sp"></span>
+        <span class="ico" title="Mobile preview">▯</span>
+        <span class="discard">Discard</span>
+        <span class="save">Save</span>
+        <div class="note" style="top:8px; left:-11px;">5</div>
       </div>
+      <div class="tabs">
+        <button class="on">BLOCKS</button>
+        <button>CUSTOMIZE</button>
+        <button>THEME</button>
+        <div class="note" style="top:44px; right:-6px;">6</div>
+      </div>
+      <div class="search">Search for a block (e.g. hero, pricing…)</div>
+
       <div class="side-body">
-        <div class="side-h">Drag onto the page</div>
-        <div class="snips">
-          <div class="snip"><div class="pic"><svg viewBox="0 0 26 22"><rect x="1" y="3" width="16" height="3" rx="1" fill="#d6d3d1"/><rect x="1" y="9" width="24" height="2" rx="1" fill="#e7e5e4"/><rect x="1" y="14" width="8" height="4" rx="2" fill="#a8a29e"/></svg></div>Hero</div>
-          <div class="snip"><div class="pic"><svg viewBox="0 0 26 22"><rect x="1" y="2" width="7" height="18" rx="1" fill="#e7e5e4"/><rect x="10" y="2" width="7" height="18" rx="1" fill="#e7e5e4"/><rect x="19" y="2" width="6" height="18" rx="1" fill="#e7e5e4"/></svg></div>Feature grid</div>
-          <div class="snip"><div class="pic"><svg viewBox="0 0 26 22"><rect x="2" y="4" width="22" height="14" rx="3" fill="#d6d3d1"/><rect x="8" y="9" width="10" height="4" rx="2" fill="#fff"/></svg></div>Call to action</div>
-          <div class="snip"><div class="pic"><svg viewBox="0 0 26 22"><rect x="1" y="3" width="11" height="16" rx="1" fill="#d6d3d1"/><rect x="15" y="5" width="10" height="2" rx="1" fill="#e7e5e4"/><rect x="15" y="9" width="10" height="2" rx="1" fill="#e7e5e4"/></svg></div>Image + text</div>
-          <div class="snip"><div class="pic">“ ”</div>Testimonials</div>
-          <div class="snip"><div class="pic">$ · $$</div>Pricing</div>
-          <div class="snip"><div class="pic">FAQ</div>FAQ</div>
-          <div class="snip"><div class="pic">✉</div>Newsletter</div>
+        <div class="cat">Structure</div>
+        <div class="tiles">
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="3" y="4" width="22" height="3.4" rx="1" fill="#726c7c"/><rect x="3" y="10" width="30" height="2" rx="1" fill="#4c4655"/><rect x="3" y="16" width="11" height="5" rx="2.5" fill="#8b7cf8"/></svg></div><div class="lb">Hero</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="3" y="4" width="10" height="18" rx="1.5" fill="#4c4655"/><rect x="15" y="4" width="10" height="18" rx="1.5" fill="#4c4655"/><rect x="27" y="4" width="10" height="18" rx="1.5" fill="#4c4655"/></svg></div><div class="lb">Feature grid</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="3" y="4" width="16" height="18" rx="1.5" fill="#726c7c"/><rect x="22" y="7" width="15" height="2.4" rx="1" fill="#4c4655"/><rect x="22" y="12" width="15" height="2.4" rx="1" fill="#4c4655"/><rect x="22" y="17" width="9" height="2.4" rx="1" fill="#4c4655"/></svg></div><div class="lb">Image + text</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="3" y="3" width="34" height="8" rx="1.5" fill="#4c4655"/><rect x="3" y="14" width="34" height="8" rx="1.5" fill="#4c4655"/></svg></div><div class="lb">Columns</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><text x="6" y="17" font-size="10" fill="#9a94a3" font-weight="700">45 91</text></svg></div><div class="lb">Numbers</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="6" y="5" width="28" height="14" rx="7" fill="#8b7cf8" opacity=".85"/></svg></div><div class="lb">Call to action</div></div>
         </div>
-        <div style="text-align:center; font-size:11px; color:#a8a29e; margin-top:6px;">…all 13 blocks</div>
-        <div class="presets">
-          <div class="side-h">Page presets</div>
-          <div class="preset"><b>Product launch</b><span>Hero · stats · features · CTA band</span></div>
-          <div class="preset"><b>SaaS landing</b><span>Hero · grid · pricing · FAQ · CTA</span></div>
-          <div class="preset"><b>Story</b><span>Minimal hero · prose · quote</span></div>
+
+        <div class="cat">Content</div>
+        <div class="tiles">
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="4" y="5" width="32" height="2.2" rx="1" fill="#4c4655"/><rect x="4" y="10" width="32" height="2.2" rx="1" fill="#4c4655"/><rect x="4" y="15" width="22" height="2.2" rx="1" fill="#4c4655"/></svg></div><div class="lb">Rich text</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><text x="8" y="18" font-size="14" fill="#726c7c" font-family="Georgia">“ ”</text></svg></div><div class="lb">Testimonials</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="4" y="4" width="14" height="18" rx="2" fill="#4c4655"/><rect x="21" y="4" width="14" height="18" rx="2" fill="#726c7c"/></svg></div><div class="lb">Pricing</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="4" y="5" width="24" height="2.4" rx="1" fill="#4c4655"/><rect x="4" y="11" width="28" height="2.4" rx="1" fill="#726c7c"/><rect x="4" y="17" width="20" height="2.4" rx="1" fill="#4c4655"/></svg></div><div class="lb">FAQ</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><circle cx="10" cy="13" r="5" fill="#4c4655"/><circle cx="21" cy="13" r="5" fill="#4c4655"/><circle cx="32" cy="13" r="5" fill="#4c4655"/></svg></div><div class="lb">Logo strip</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="6" y="8" width="20" height="9" rx="2" fill="#4c4655"/><rect x="28" y="8" width="7" height="9" rx="2" fill="#8b7cf8"/></svg></div><div class="lb">Newsletter</div></div>
         </div>
-        <div class="hint">Drag a block where you want it — or click to insert after the selected section.</div>
-        <div class="note" style="top:10px; right:10px;">6</div>
+
+        <div class="cat">Commerce</div>
+        <div class="tiles">
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="3" y="4" width="10" height="12" rx="1.5" fill="#726c7c"/><rect x="15" y="4" width="10" height="12" rx="1.5" fill="#726c7c"/><rect x="27" y="4" width="10" height="12" rx="1.5" fill="#726c7c"/><rect x="3" y="18" width="10" height="2" rx="1" fill="#4c4655"/><rect x="15" y="18" width="10" height="2" rx="1" fill="#4c4655"/></svg></div><div class="lb">Products</div></div>
+          <div class="tile"><div class="thumb"><svg viewBox="0 0 40 26"><rect x="4" y="6" width="32" height="6" rx="1.5" fill="#4c4655"/><rect x="4" y="15" width="32" height="6" rx="1.5" fill="#726c7c"/></svg></div><div class="lb">Stats band</div></div>
+        </div>
+
+        <div class="cat">Page presets</div>
+        <div class="presetlist">
+          <div class="tile"><div><b>Product launch</b><span>Hero · numbers · features · CTA</span></div></div>
+          <div class="tile"><div><b>SaaS landing</b><span>Hero · grid · pricing · FAQ · CTA</span></div></div>
+          <div class="tile"><div><b>Story</b><span>Minimal hero · prose · quote</span></div></div>
+        </div>
       </div>
     </aside>
   </div>
 </section>
 
-<!-- ============ SCREEN 3 : EDITOR, CUSTOMIZE TAB, INLINE EDIT ============ -->
+<!-- ============ 3 · CUSTOMIZE TAB, SELECTION + INLINE EDIT ============ -->
 <section class="screen" id="s3">
-  <div class="topbar">
-    <a class="back" href="#">← Pages</a>
-    <span class="title">Home <span class="dot" title="unsaved"></span></span>
-    <span class="meta">/home · v8 published</span>
-    <div class="actions">
-      <button class="btn ghost">List view</button>
-      <button class="btn ghost">Open in tab</button>
-      <button class="btn">Publish</button>
-      <button class="btn primary">Save</button>
-    </div>
-  </div>
   <div class="editor">
-    <div class="canvas-wrap">
-      <div class="canvas">
-        <div class="site-head"><span>Shop</span><span>Services · Blog · Cart</span></div>
-        <div class="blk selected">
-          <span class="tag">HERO</span>
-          <div class="kicker editable-demo">Now available</div>
-          <h1 class="editable-demo">Your store, without lim<span class="caret"></span></h1>
-          <p class="sub editable-demo">One platform for catalog, cart, checkout, content and events.</p>
-          <div class="cta-row"><span class="pill">Browse the shop</span><span class="link">Read the blog →</span></div>
-          <div class="note" style="top:-11px; left:110px;">7</div>
-          <div class="note" style="top:64px; left:-11px;">8</div>
+    <div class="canvas">
+      <div class="site">
+        <div class="site-nav">
+          <div class="links"><span>Our Programs</span><span>Our Projects</span><span>Blog</span><span>eLearning</span></div>
+          <span class="gold-btn">Contact Us</span>
         </div>
-        <div class="blk">
-          <h2>Everything a modern shop needs</h2>
-          <div class="grid3">
-            <div class="cell"><b>🛒 Real carts</b><span>Prices from the ERP.</span></div>
-            <div class="cell"><b>🎨 On brand</b><span>One theme everywhere.</span></div>
-            <div class="cell"><b>🔒 One truth</b><span>No copies of stock.</span></div>
+        <div class="hero sel">
+          <span class="tag">HERO</span>
+          <div class="handles">
+            <span class="handle" title="Drag to reorder">✥</span>
+            <span class="handle" title="Move up">↑</span>
+            <span class="handle" title="Move down">↓</span>
+            <span class="handle danger" title="Remove">✕</span>
           </div>
+          <div class="note" style="top:-11px; right:150px;">7</div>
+          <div class="brand editable">Taqat</div>
+          <h1 class="editable">Sustainable Solutions Humanitarian Init<span class="caret"></span></h1>
+          <div class="note" style="top:150px; left:-11px;">8</div>
+          <p class="editable">A journey with a clear objective: to provide innovative solutions for governmental and non-governmental organizations.</p>
+          <div class="row"><span class="ghost-btn">About Taqat</span><span class="gold-btn" style="margin-left:0;">Contact Us</span></div>
+        </div>
+        <div class="band">
+          <div class="cell"><b>Guided setup</b><span>From zero to live without config.</span></div>
+          <div class="cell"><b>On brand</b><span>One theme, every page.</span></div>
+          <div class="cell"><b>One truth</b><span>Prices come from the ERP.</span></div>
         </div>
       </div>
     </div>
+
     <aside class="sidebar">
+      <div class="side-top">
+        <span class="ico">↺</span><span class="ico">↻</span>
+        <span class="sp"></span>
+        <span class="ico" title="Mobile preview">▯</span>
+        <span class="discard">Discard</span>
+        <span class="save">Save</span>
+      </div>
       <div class="tabs">
-        <button>Blocks</button>
-        <button class="on">Customize</button>
+        <button>BLOCKS</button>
+        <button class="on">CUSTOMIZE</button>
+        <button>THEME</button>
       </div>
       <div class="side-body">
-        <div class="sel-head">
-          <b>Hero</b>
-          <span class="icon-btn" title="Move up">↑</span>
-          <span class="icon-btn" title="Move down">↓</span>
-          <span class="icon-btn danger" title="Remove">✕</span>
-          <div class="note" style="top:-11px; right:-11px;">9</div>
+        <div class="sel-name"><span class="chip">HERO</span> Hero <span style="margin-left:auto;color:var(--side-mut);font-weight:400;font-size:11px;">block 1 of 5</span></div>
+        <div class="f"><label>Kicker</label><input value="Taqat"></div>
+        <div class="f"><label>Title</label><input class="synced" value="Sustainable Solutions Humanitarian Init">
+          <div class="note" style="top:16px; right:-6px;">9</div>
         </div>
-        <div class="field"><label>Kicker</label><input value="Now available"></div>
-        <div class="field"><label>Title</label><input class="synced" value="Your store, without lim">
-          <div class="note" style="top:22px; right:-11px;">10</div>
+        <div class="f"><label>Subtitle</label><textarea rows="3">A journey with a clear objective: to provide innovative solutions…</textarea></div>
+        <div class="f"><label>Primary button</label><input value="Contact Us → /contact"></div>
+        <div class="f"><label>Secondary button</label><input value="About Taqat → /about-us"></div>
+        <div class="f"><label>Image</label><input value="Pick from media library…"></div>
+        <div class="f"><label>Alignment</label>
+          <div class="seg"><span class="on">Left</span><span>Center</span><span></span></div>
         </div>
-        <div class="field"><label>Subtitle</label><textarea rows="2">One platform for catalog, cart, checkout, content and events.</textarea></div>
-        <div class="field"><label>Primary button</label><input value="Browse the shop → /shop"></div>
-        <div class="field"><label>Image</label><input value="(none — click to pick from media)"></div>
-        <div class="field"><label>Alignment</label><select><option>Left</option><option>Centered</option></select></div>
-        <div class="field"><label>Layout</label><select><option>Standard (media below)</option><option>Split (media beside)</option><option>Minimal (compact)</option></select></div>
-        <div class="hint">Click any text on the page to edit it in place. Lists (FAQ items, plans) are edited here.</div>
+        <div class="f"><label>Layout</label>
+          <div class="seg"><span class="on">Standard</span><span>Split</span><span>Minimal</span></div>
+          <div class="note" style="top:0; right:-6px;">10</div>
+        </div>
+        <div class="hint">Click any text on the page to edit it in place. List items (FAQ, plans, quotes) are edited here.</div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ 4 · THEME TAB ============ -->
+<section class="screen" id="s4">
+  <div class="editor">
+    <div class="canvas">
+      <div class="site">
+        <div class="site-nav">
+          <div class="links"><span>Our Programs</span><span>Our Projects</span><span>Blog</span><span>eLearning</span></div>
+          <span class="gold-btn">Contact Us</span>
+        </div>
+        <div class="hero">
+          <div class="brand">Taqat</div>
+          <h1>Sustainable Solutions Humanitarian Initiatives!</h1>
+          <p>A journey with a clear objective: to provide innovative solutions for governmental and non-governmental organizations.</p>
+          <div class="row"><span class="ghost-btn">About Taqat</span><span class="gold-btn" style="margin-left:0;">Contact Us</span></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="side-top">
+        <span class="ico">↺</span><span class="ico">↻</span>
+        <span class="sp"></span>
+        <span class="ico" title="Mobile preview">▯</span>
+        <span class="discard">Discard</span>
+        <span class="save">Save</span>
+      </div>
+      <div class="tabs">
+        <button>BLOCKS</button>
+        <button>CUSTOMIZE</button>
+        <button class="on">THEME</button>
+      </div>
+      <div class="side-body" style="padding-top:0;">
+        <div class="sechead">Colors</div>
+        <div class="srow" style="padding-top:12px;">
+          <div class="swrow"><span class="lbl">Main</span>
+            <span class="sw2" style="background:#b3a069;"></span>
+            <span class="sw2" style="background:#8f2d3c;"></span>
+          </div>
+          <div class="swrow" style="margin-left:16px;"><span class="lbl">Light &amp; Dark</span>
+            <span class="sw2" style="background:#f4f1ea;"></span>
+            <span class="sw2" style="background:#ffffff;"></span>
+            <span class="sw2" style="background:#101014;"></span>
+          </div>
+        </div>
+        <div class="srow"><label><span class="arr">▶</span> Color Presets</label></div>
+
+        <div class="sechead">Website</div>
+        <div class="srow"><label>Theme</label><span class="btnval">Browse 31 presets</span></div>
+        <div class="srow"><label>Type scale</label>
+          <div class="seg" style="min-width:170px;"><span>Compact</span><span class="on">Editorial</span><span>Display</span></div>
+        </div>
+        <div class="srow"><label>Section spacing</label>
+          <div class="seg" style="min-width:170px;"><span>Compact</span><span class="on">Editorial</span><span>Airy</span></div>
+        </div>
+
+        <div class="sechead">Paragraph</div>
+        <div class="srow"><label><span class="arr">▶</span> Font Family</label><span class="selval">Inter</span></div>
+
+        <div class="sechead">Headings</div>
+        <div class="srow"><label><span class="arr">▶</span> Font Family</label><span class="selval">Noto Serif</span></div>
+        <div class="srow"><label><span class="arr">▶</span> Weight</label>
+          <div class="seg" style="min-width:170px;"><span>Regular</span><span class="on">Medium</span><span>Semibold</span></div>
+        </div>
+
+        <div class="sechead">Button</div>
+        <div class="srow"><label>Primary Style</label><span class="selval" style="min-width:110px;">Fill</span></div>
+        <div class="srow"><label>Secondary Style</label><span class="selval" style="min-width:110px;">Outline</span></div>
+        <div class="srow"><label>Radius</label>
+          <div class="seg" style="min-width:170px;"><span>0</span><span>0.5rem</span><span class="on">2rem</span></div>
+        </div>
+
+        <div class="hint">Every control is a curated choice — no raw pixel inputs — so any combination stays on-theme. Changes preview live on the canvas; Save publishes the theme site-wide.</div>
+        <div class="note" style="top:10px; right:6px;">11</div>
       </div>
     </aside>
   </div>
 </section>
 
 <ol class="legend">
-  <li><b>1</b> — New page: name auto-fills the slug (editable). Create lands directly in the editor.</li>
-  <li><b>2</b> — Every page incl. unpublished drafts, with live/draft status. Row click opens the editor.</li>
-  <li><b>3</b> — Toolbar: Save (primary) / Publish; “List view” switches to the current card-list editor (fallback + bulk reorder); “Open in tab” = old preview.</li>
-  <li><b>4</b> — Dragging “Call to action” from the sidebar over the page. Ghost follows the cursor.</li>
-  <li><b>5</b> — Drop indicator: a line shows exactly where the block will land (between hero and features).</li>
-  <li><b>6</b> — Blocks tab: 13 snippet tiles with mini-pictograms + 3 page presets. Drag or click to insert.</li>
-  <li><b>7</b> — Selected block: outline + name tag, exactly like Odoo’s selection chrome.</li>
-  <li><b>8</b> — Inline WYSIWYG: dashed hover on editable text; the caret shows live typing on the page.</li>
-  <li><b>9</b> — Customize header: block name + move up/down + remove for the selected block.</li>
-  <li><b>10</b> — Two-way sync: the field highlights and mirrors what is being typed on the canvas (and vice versa).</li>
+  <li><b>1</b> — New page: name auto-fills the slug; Create lands in the editor.</li>
+  <li><b>2</b> — All pages with live/draft status; row click opens the editor.</li>
+  <li><b>3</b> — Dragging the “Numbers” tile from the sidebar; ghost thumbnail follows the cursor, tooltip guides first-time users.</li>
+  <li><b>4</b> — Odoo-style DASHED DROP ZONE opens between sections where the block will land.</li>
+  <li><b>5</b> — Sidebar header: undo/redo, mobile preview, Discard (revert to last save), Save (primary). Publish lives next to Save after first save.</li>
+  <li><b>6</b> — THREE tabs like Odoo: Blocks / Customize / Theme — the theme panel moves INTO the editor so styling and content are one surface.</li>
+  <li><b>7</b> — Selection chrome: outline, name tag, and floating handles — drag ✥ to reorder on the canvas, ↑ ↓ ✕.</li>
+  <li><b>8</b> — Inline WYSIWYG: dashed hover on editable text, live caret; typing streams to the Customize form.</li>
+  <li><b>9</b> — Two-way sync: the Title field glows while mirroring canvas typing.</li>
+  <li><b>10</b> — Segmented controls for enums (alignment, layout variant) — faster than dropdowns, Odoo-like.</li>
+  <li><b>11</b> — Theme tab mirrors Odoo's panel: grouped sections (Colors / Website / Paragraph / Headings / Button), label-left control-right rows, Main + Light&amp;Dark swatches, Color Presets disclosure. Difference on purpose: curated choices (scale, spacing, weight) instead of raw px inputs.</li>
 </ol>
 
 <script>
