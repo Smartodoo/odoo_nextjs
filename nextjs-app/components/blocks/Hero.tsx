@@ -9,14 +9,17 @@ import type { BlockProps } from '@/lib/blocks';
 export default function Hero(props: BlockProps<'hero'>) {
   const centered = props.align === 'center';
   return (
-    <section className="hero-surface relative isolate overflow-hidden border-b border-black/10">
+    <section className="hero-surface relative isolate overflow-hidden border-b border-hairline">
       <div
         className={`mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8 lg:py-32 ${
           centered ? 'text-center' : ''
         }`}
       >
+        {props.kicker && (
+          <p className={`kicker mb-5 ${centered ? 'mx-auto' : ''}`}>{props.kicker}</p>
+        )}
         <h1
-          className={`text-4xl font-semibold leading-[1.05] tracking-tight text-balance sm:text-6xl lg:text-7xl ${
+          className={`text-4xl font-medium leading-[1.08] tracking-tight text-balance sm:text-6xl lg:text-7xl ${
             centered ? 'mx-auto max-w-4xl' : 'max-w-4xl'
           }`}
           style={{ color: 'var(--o-cc1-headings)' }}
@@ -36,7 +39,7 @@ export default function Hero(props: BlockProps<'hero'>) {
 
         {(props.primary_cta || props.secondary_cta) && (
           <div
-            className={`mt-10 flex flex-wrap items-center gap-3 sm:gap-4 ${
+            className={`mt-10 flex flex-wrap items-center gap-4 sm:gap-6 ${
               centered ? 'justify-center' : ''
             }`}
           >
@@ -53,9 +56,9 @@ export default function Hero(props: BlockProps<'hero'>) {
               <Link
                 href={props.secondary_cta.href}
                 prefetch={false}
-                className="btn-theme-secondary px-6 py-3 text-sm font-medium transition"
+                className="link-editorial text-sm font-medium"
               >
-                {props.secondary_cta.label}
+                {props.secondary_cta.label} →
               </Link>
             )}
           </div>
@@ -70,7 +73,7 @@ export default function Hero(props: BlockProps<'hero'>) {
             src={props.image.url}
             alt={props.image.alt}
             loading="lazy"
-            className="mx-auto mt-14 max-h-[520px] w-full max-w-5xl rounded-2xl object-cover shadow-2xl ring-1 ring-neutral-900/10"
+            className="mx-auto mt-14 max-h-[520px] w-full max-w-5xl rounded-2xl object-cover shadow-2xl ring-1 ring-hairline"
           />
         )}
       </div>

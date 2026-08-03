@@ -9,8 +9,9 @@ export default function Cta(props: BlockProps<'cta'>) {
         className="cta-panel relative isolate mx-auto max-w-5xl overflow-hidden rounded-3xl px-6 py-16 text-center sm:px-16 sm:py-20"
         style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
       >
+        {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
         <h2
-          className="mx-auto max-w-2xl text-3xl font-semibold tracking-tight text-balance sm:text-4xl"
+          className="mx-auto max-w-2xl text-3xl font-medium tracking-tight text-balance sm:text-4xl"
           style={{ color: 'var(--o-cc5-headings)' }}
         >
           {props.title}
