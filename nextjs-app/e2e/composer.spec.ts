@@ -200,4 +200,41 @@ test.describe('as an editor', () => {
     const body = await response.json();
     expect(JSON.stringify(body.data.blocks)).not.toContain(marker);
   });
+
+  test('an inserted preset passes server validation on save', async ({ page }) => {
+    // THE twin-parity check for presets: the save round-trips through
+    // Python validate_content, so a preset that drifts from the server
+    // contract (a bad prop, an over-cap string, a hard-coded image) fails
+    // here instead of in an author's hands.
+    const before = await page.getByTestId('block-card').count();
+
+    await page.getByTestId('preset-product-launch').click();
+    await expect(page.getByTestId('block-card')).toHaveCount(before + 4);
+    await expect(page.getByTestId('editor-dirty')).toBeVisible();
+
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+    await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
+  });
+
+  test('a layout variant chosen in the editor survives save and reload', async ({ page }) => {
+    const heroCard = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
+    await heroCard.getByTestId('block-edit').click();
+    await expect(page.getByTestId('block-form')).toBeVisible();
+
+    const layout = page.getByTestId('block-form').getByTestId('field-variant');
+    await layout.selectOption('split');
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+    await expect(page.getByTestId('editor-error')).toHaveCount(0);
+
+    await page.reload();
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+    const reloadedHero = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
+    await reloadedHero.getByTestId('block-edit').click();
+    await expect(
+      page.getByTestId('block-form').getByTestId('field-variant'),
+    ).toHaveValue('split');
+  });
 });

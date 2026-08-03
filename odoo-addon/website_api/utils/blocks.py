@@ -183,6 +183,10 @@ REGISTRY = {
         'secondary_cta': _CTA,
         'image': _image,
         'align': _enum('center', 'left'),
+        # Layout variant (spec 2026-08-03). `_enum` answers the FIRST choice
+        # for an absent value, so the first choice must remain the
+        # pre-variant rendering or published pages change on upgrade.
+        'variant': _enum('standard', 'split', 'minimal'),
     }),
     'rich_text': _object({'html': _html(50_000)}),
     'columns': _object({
@@ -207,6 +211,7 @@ REGISTRY = {
             'title': _string(120),
             'text': _string(500, required=False),
         }), 1, 12),
+        'variant': _enum('grid', 'rows'),
     }),
     'logo_strip': _object({
         'title': _string(200, required=False),
@@ -229,6 +234,7 @@ REGISTRY = {
             'author': _string(120),
             'role': _string(120, required=False),
         }), 1, 6),
+        'variant': _enum('grid', 'spotlight'),
     }),
     'pricing_table': _object({
         'kicker': _string(80, required=False),
@@ -257,6 +263,7 @@ REGISTRY = {
         'title': _string(200),
         'text': _string(500, required=False),
         'button': _CTA_REQUIRED,
+        'variant': _enum('panel', 'band', 'split'),
     }),
     'product_grid': _object({
         'kicker': _string(80, required=False),

@@ -144,6 +144,17 @@ export default function BlockPropsForm({
             ]}
             onChange={(value) => set('align', value)}
           />
+          <SelectField
+            label="Layout"
+            name="variant"
+            value={str(props, 'variant') || 'standard'}
+            options={[
+              { value: 'standard', label: 'Standard (media below)' },
+              { value: 'split', label: 'Split (media beside)' },
+              { value: 'minimal', label: 'Minimal (compact)' },
+            ]}
+            onChange={(value) => set('variant', value)}
+          />
         </div>
       );
 
@@ -253,6 +264,16 @@ export default function BlockPropsForm({
             value={str(props, 'title')}
             maxLength={200}
             onChange={(value) => set('title', value)}
+          />
+          <SelectField
+            label="Layout"
+            name="variant"
+            value={str(props, 'variant') || 'grid'}
+            options={[
+              { value: 'grid', label: 'Grid (three-up)' },
+              { value: 'rows', label: 'Rows (narrow list)' },
+            ]}
+            onChange={(value) => set('variant', value)}
           />
           <ListField<Props>
             label="Features"
@@ -378,6 +399,16 @@ export default function BlockPropsForm({
             value={str(props, 'kicker')}
             maxLength={80}
             onChange={(value) => set('kicker', value)}
+          />
+          <SelectField
+            label="Layout"
+            name="variant"
+            value={str(props, 'variant') || 'grid'}
+            options={[
+              { value: 'grid', label: 'Grid (quote wall)' },
+              { value: 'spotlight', label: 'Spotlight (one large quote)' },
+            ]}
+            onChange={(value) => set('variant', value)}
           />
           <ListField<Props>
             label="Quotes"
@@ -576,6 +607,17 @@ export default function BlockPropsForm({
             required
             value={link(props, 'button')}
             onChange={(value) => set('button', value)}
+          />
+          <SelectField
+            label="Layout"
+            name="variant"
+            value={str(props, 'variant') || 'panel'}
+            options={[
+              { value: 'panel', label: 'Panel (rounded card)' },
+              { value: 'band', label: 'Band (full width)' },
+              { value: 'split', label: 'Split (button beside text)' },
+            ]}
+            onChange={(value) => set('variant', value)}
           />
         </div>
       );

@@ -156,3 +156,44 @@ class TestBlockValidation(TransactionCase):
                 'id': 'k4', 'type': 'rich_text',
                 'props': {'html': '<p>x</p>', 'kicker': 'NOPE'},
             }))
+
+    # -- layout variants (spec 2026-08-03) --------------------------------
+
+    def test_variant_accepted_and_kept_on_each_variant_block(self):
+        cases = [
+            ('hero', 'split', {'title': 'T'}),
+            ('cta', 'band', {'title': 'T',
+                             'button': {'label': 'Go', 'href': '/shop'}}),
+            ('feature_grid', 'rows', {'items': [{'title': 'F'}]}),
+            ('testimonials', 'spotlight',
+             {'items': [{'quote': 'Q', 'author': 'A'}]}),
+        ]
+        for block_type, variant, props in cases:
+            cleaned = validate_content(self.env, self._content({
+                'id': 'v1', 'type': block_type,
+                'props': dict(props, variant=variant)}))
+            self.assertEqual(
+                cleaned['blocks'][0]['props']['variant'], variant,
+                'variant not kept on %s' % block_type)
+
+    def test_variant_absent_defaults_to_current_rendering(self):
+        cleaned = validate_content(self.env, self._content(
+            {'id': 'v2', 'type': 'hero', 'props': {'title': 'T'}},
+            {'id': 'v3', 'type': 'cta', 'props': {
+                'title': 'T', 'button': {'label': 'Go', 'href': '/shop'}}},
+        ))
+        self.assertEqual(cleaned['blocks'][0]['props']['variant'], 'standard')
+        self.assertEqual(cleaned['blocks'][1]['props']['variant'], 'panel')
+
+    def test_unknown_variant_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            validate_content(self.env, self._content({
+                'id': 'v4', 'type': 'hero',
+                'props': {'title': 'T', 'variant': 'jumbotron'}}))
+
+    def test_variant_is_not_accepted_on_blocks_without_variants(self):
+        with self.assertRaises(ValidationError):
+            validate_content(self.env, self._content({
+                'id': 'v5', 'type': 'stats',
+                'props': {'items': [{'value': '1', 'label': 'L'}],
+                          'variant': 'grid'}}))

@@ -176,6 +176,12 @@ export const BLOCK_SCHEMAS = {
       .enum(['center', 'left'])
       .nullish()
       .transform((value) => value ?? 'center'),
+    // Layout variant (spec 2026-08-03) — the default is the pre-variant
+    // rendering, mirroring Python `_enum`'s first-choice fallback.
+    variant: z
+      .enum(['standard', 'split', 'minimal'])
+      .nullish()
+      .transform((value) => value ?? 'standard'),
   }),
   rich_text: z.object({ html: html(50_000) }),
   columns: z.object({
@@ -209,6 +215,10 @@ export const BLOCK_SCHEMAS = {
       )
       .min(1)
       .max(12),
+    variant: z
+      .enum(['grid', 'rows'])
+      .nullish()
+      .transform((value) => value ?? 'grid'),
   }),
   logo_strip: z.object({
     title: optionalText(200),
@@ -224,6 +234,10 @@ export const BLOCK_SCHEMAS = {
       .array(z.object({ quote: text(600), author: text(120), role: optionalText(120) }))
       .min(1)
       .max(6),
+    variant: z
+      .enum(['grid', 'spotlight'])
+      .nullish()
+      .transform((value) => value ?? 'grid'),
   }),
   pricing_table: z.object({
     kicker: optionalText(80),
@@ -254,6 +268,10 @@ export const BLOCK_SCHEMAS = {
     title: text(200),
     text: optionalText(500),
     button: cta,
+    variant: z
+      .enum(['panel', 'band', 'split'])
+      .nullish()
+      .transform((value) => value ?? 'panel'),
   }),
   product_grid: z.object({
     kicker: optionalText(80),

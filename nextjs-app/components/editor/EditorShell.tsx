@@ -26,7 +26,9 @@ import { useHydrated } from '@/lib/useHydrated';
 import BlockCard from './BlockCard';
 import BlockPalette from './BlockPalette';
 import BlockPropsForm from './BlockPropsForm';
-import { createBlock, toEditorBlocks, type EditorBlock } from './defaults';
+import PresetPalette from './PresetPalette';
+import { createBlock, newBlockId, toEditorBlocks, type EditorBlock } from './defaults';
+import type { Preset } from './presets';
 
 type Status = 'loading' | 'ready' | 'denied' | 'error';
 type Notice = { kind: 'info' | 'error'; text: string } | null;
@@ -140,6 +142,22 @@ export default function EditorShell({ slug }: { slug: string }) {
     },
     [],
   );
+
+  const addPreset = useCallback((preset: Preset) => {
+    // Ids are minted HERE, per insert — a preset used twice must not collide.
+    const inserted = preset.blocks.map((block) => ({
+      id: newBlockId(),
+      type: block.type as string,
+      // A fresh deep copy per insert: the props forms edit objects in the
+      // arrays, and sharing structure with the module-level preset would
+      // leak one page's edits into the next insert.
+      props: structuredClone(block.props),
+    }));
+    setBlocks((current) => [...current, ...inserted]);
+    setExpandedId(inserted[0]?.id ?? null);
+    setDirty(true);
+    setNotice(null);
+  }, []);
 
   const removeBlock = useCallback((id: string) => {
     setBlocks((current) => current.filter((block) => block.id !== id));
@@ -389,6 +407,7 @@ export default function EditorShell({ slug }: { slug: string }) {
 
         <aside className="lg:sticky lg:top-32 lg:self-start">
           <BlockPalette onAdd={addBlock} disabled={disabled} />
+          <PresetPalette onInsert={addPreset} disabled={disabled} />
           <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
             {meta?.draft_updated_at
               ? `Draft last saved ${meta.draft_updated_at} UTC`
