@@ -42,7 +42,7 @@ export default function AddToCartIsland({ productId }: { productId: number }) {
         min={1}
         value={quantity}
         onChange={(event) => setQuantity(Math.max(1, Number(event.target.value) || 1))}
-        className="w-16 rounded border px-2 py-1"
+        className="input-theme w-16 px-2 py-1 text-center"
         aria-label="Quantity"
         data-testid="add-qty"
       />
