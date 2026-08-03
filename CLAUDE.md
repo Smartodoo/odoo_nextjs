@@ -208,7 +208,8 @@ cd nextjs-app && npm run test:e2e
 - **`--theme-border` is ONE global `color-mix(in srgb, currentColor 15%, transparent)`**, consumed via the `border-hairline`/`ring-hairline`/`divide-hairline` utilities. `currentColor` resolves at the using element, so dark bands get light hairlines for free — do not convert it to per-cc variants, and never reintroduce `border-black/10`.
 - **`kicker` is an optional 80-code-point string prop on 11 block types** (all except `rich_text` and `logo_strip`), hand-kept in BOTH twins (`utils/blocks.py` + `lib/blocks.ts`). Absent renders nothing; no migration existed or is needed.
 - Default theme fonts are **Noto Serif headings / Inter body** in both twins. Applying a preset in the theme panel copies the preset's fonts too — restoring a palette can silently un-serif the site; re-pick the fonts after.
-- Section rhythm: content blocks `py-20 sm:py-28`; headings are `font-medium tracking-tight` (serif carries the weight); body links use `.link-editorial`, chrome nav uses uppercase `tracking-[0.14em]` micro-labels.
+- Section rhythm and heading scale are **theme-driven since tokens v2** (spec 2026-08-03): blocks use `.py-section`/`.py-section-tight` and `.text-display`/`.text-title` (all in `@layer components`), fed by `--section-py*`/`--type-*`/`--theme-heading-weight` from `resolveCssVariables()`. Do not reintroduce hardcoded `py-20 sm:py-28` or `text-3xl font-medium sm:text-4xl` on content blocks; body links use `.link-editorial`, chrome nav uses uppercase `tracking-[0.14em]` micro-labels.
+- **The theme's `typography`/`spacing` dicts are OPTIONAL top-level keys** (`OPTIONAL_TOP_KEYS` in `theme_tokens.py`; `.nullish().transform()` in `lib/theme.ts`). Making them required would make `sanitize_published` reset every pre-v2 published theme to the default on read. Preset application in the panel deliberately preserves the current `typography`/`spacing` — presets are palettes and predate v2.
 
 ## Next.js gotchas
 

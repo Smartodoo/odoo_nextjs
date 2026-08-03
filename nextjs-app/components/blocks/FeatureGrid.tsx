@@ -8,14 +8,14 @@ import type { BlockProps } from '@/lib/blocks';
 export default function FeatureGrid(props: BlockProps<'feature_grid'>) {
   const rows = props.variant === 'rows';
   return (
-    <section className="py-20 sm:py-28">
+    <section className="py-section">
       <div className={`mx-auto px-4 sm:px-6 lg:px-8 ${rows ? 'max-w-3xl' : 'max-w-7xl'}`}>
         {(props.kicker || props.title) && (
           <div className={`mb-12 sm:mb-16 ${rows ? '' : 'mx-auto max-w-2xl text-center'}`}>
             {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
             {props.title && (
               <h2
-                className="text-3xl font-medium tracking-tight text-balance sm:text-4xl"
+                className="text-title tracking-tight text-balance"
                 style={{ color: 'var(--o-cc1-headings)' }}
               >
                 {props.title}

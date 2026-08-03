@@ -26,7 +26,7 @@ export default function Cta(props: BlockProps<'cta'>) {
     <div className={split ? 'max-w-2xl' : ''}>
       {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
       <h2
-        className={`text-3xl font-medium tracking-tight text-balance sm:text-4xl ${
+        className={`text-title tracking-tight text-balance ${
           split ? '' : 'mx-auto max-w-2xl'
         }`}
         style={{ color: 'var(--o-cc5-headings)' }}
@@ -48,7 +48,7 @@ export default function Cta(props: BlockProps<'cta'>) {
         className="cta-panel relative isolate overflow-hidden border-y border-hairline"
         style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
       >
-        <div className="mx-auto max-w-7xl px-4 py-20 text-center sm:px-6 sm:py-24 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 py-section text-center sm:px-6 lg:px-8">
           {copy}
           {button}
         </div>
@@ -57,7 +57,7 @@ export default function Cta(props: BlockProps<'cta'>) {
   }
 
   return (
-    <section className="px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
+    <section className="px-4 py-section-tight sm:px-6 lg:px-8">
       {/* The inverted panel reads cc5 — the theme's dark combination. */}
       <div
         className={`cta-panel relative isolate mx-auto max-w-5xl overflow-hidden rounded-3xl px-6 py-16 sm:px-16 sm:py-20 ${

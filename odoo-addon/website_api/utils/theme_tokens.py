@@ -26,6 +26,11 @@ HEADERS = ('default', 'centered', 'minimal')
 FOOTERS = ('descriptive', 'centered', 'minimal')
 BUTTON_STYLES = ('fill', 'outline', 'flat')
 RADII = ('0', '0.25rem', '0.5rem', '2rem')
+# Tokens v2 (spec 2026-08-03). The first choice of each enum is the
+# pre-v2 rendering.
+TYPE_SCALES = ('editorial', 'compact', 'display')
+HEADING_WEIGHTS = ('medium', 'regular', 'semibold')
+DENSITIES = ('editorial', 'compact', 'airy')
 
 DEFAULT_THEME = {
     'schema_version': 1,
@@ -45,9 +50,16 @@ DEFAULT_THEME = {
                'menu_cc': 1, 'footer_cc': 1},
     'buttons': {'primary_style': 'fill', 'secondary_style': 'outline',
                 'radius': '0.5rem'},
+    'typography': {'scale': 'editorial', 'heading_weight': 'medium'},
+    'spacing': {'density': 'editorial'},
 }
 
 TOP_KEYS = frozenset(DEFAULT_THEME)
+# v2 keys are OPTIONAL: every stored theme and shipped preset predates them,
+# and a required key would make sanitize_published silently reset every live
+# site to the default theme on the first read after deploy. Absent means
+# "the defaults"; the Zod twin injects them on read.
+OPTIONAL_TOP_KEYS = frozenset({'typography', 'spacing'})
 
 
 def _fail(message):
@@ -81,7 +93,7 @@ def validate_tokens(document):
     """Strict validation. Returns the cleaned document or raises."""
     _require_dict(document, 'document', TOP_KEYS)
     for key in TOP_KEYS:
-        if key not in document:
+        if key not in document and key not in OPTIONAL_TOP_KEYS:
             _fail(f'missing {key!r}')
     version = document['schema_version']
     if isinstance(version, bool) or version != 1:
@@ -134,6 +146,18 @@ def validate_tokens(document):
     _enum(buttons.get('primary_style'), 'buttons.primary_style', BUTTON_STYLES)
     _enum(buttons.get('secondary_style'), 'buttons.secondary_style', BUTTON_STYLES)
     _enum(buttons.get('radius'), 'buttons.radius', RADII)
+
+    if 'typography' in document:
+        typography = document['typography']
+        _require_dict(typography, 'typography', ('scale', 'heading_weight'))
+        _enum(typography.get('scale'), 'typography.scale', TYPE_SCALES)
+        _enum(typography.get('heading_weight'), 'typography.heading_weight',
+              HEADING_WEIGHTS)
+
+    if 'spacing' in document:
+        spacing = document['spacing']
+        _require_dict(spacing, 'spacing', ('density',))
+        _enum(spacing.get('density'), 'spacing.density', DENSITIES)
 
     return document
 

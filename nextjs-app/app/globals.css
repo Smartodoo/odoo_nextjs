@@ -151,11 +151,31 @@ h1, h2, h3, h4 {
 
 /* --------------------------------------------------------------------------
    Editorial primitives (2026-08-03 visual design).
-   Section rhythm convention: content blocks py-20 sm:py-28; utility pages
-   keep py-10. Headings are serif via --theme-font-headings; the kicker is
-   the sans counterpoint above them.
+   Section rhythm convention: content blocks use .py-section (tighter
+   sections .py-section-tight); utility pages keep py-10. Headings are serif
+   via --theme-font-headings; the kicker is the sans counterpoint above them.
    -------------------------------------------------------------------------- */
 @layer components {
+  /* Tokens v2 (2026-08-03): rhythm and heading scale are theme-driven.
+     The variables come from resolveCssVariables() in lib/theme.ts; the
+     fallbacks are the `editorial` values so a page rendered without the
+     theme vars (error page, tests) keeps the pre-v2 look. These MUST stay
+     inside @layer components: unlayered custom CSS beats Tailwind v4's
+     layered utilities, and a responsive override like `lg:py-32` on a block
+     must keep winning. */
+  .py-section { padding-block: var(--section-py, clamp(5rem, 9vw, 7rem)); }
+  .py-section-tight { padding-block: var(--section-py-tight, clamp(4rem, 7vw, 5rem)); }
+  .text-display {
+    font-size: var(--type-display, clamp(2.25rem, 5.5vw, 4.5rem));
+    line-height: 1.08;
+    font-weight: var(--theme-heading-weight, 500);
+  }
+  .text-title {
+    font-size: var(--type-title, clamp(1.875rem, 3vw, 2.25rem));
+    line-height: 1.15;
+    font-weight: var(--theme-heading-weight, 500);
+  }
+
   .kicker {
     font-family: var(--theme-font-body, system-ui, sans-serif);
     font-size: 0.75rem;

@@ -42,7 +42,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
   if (items.length === 0) return null;
 
   return (
-    <section className="py-16 sm:py-24">
+    <section className="py-section">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div
           className={`mb-10 flex items-baseline gap-4 ${
@@ -52,7 +52,7 @@ export default async function ProductGrid(props: BlockProps<'product_grid'>) {
           <div>
             {props.kicker && <p className="kicker mb-3">{props.kicker}</p>}
             {props.title && (
-              <h2 className="text-3xl font-medium tracking-tight sm:text-4xl" style={{ color: 'var(--o-cc1-headings)' }}>{props.title}</h2>
+              <h2 className="text-title tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>{props.title}</h2>
             )}
           </div>
           <Link

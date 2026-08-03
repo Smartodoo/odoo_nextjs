@@ -8,7 +8,7 @@ const GRID_BY_COUNT = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3',
 export default function Columns(props: BlockProps<'columns'>) {
   const columns = GRID_BY_COUNT[Math.min(props.columns.length, 4)];
   return (
-    <section className="py-20 sm:py-28">
+    <section className="py-section">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {props.kicker && <p className="kicker mb-10">{props.kicker}</p>}
         <div className={`grid grid-cols-1 gap-10 ${columns}`}>

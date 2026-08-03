@@ -6,7 +6,7 @@ export default function RichText(props: BlockProps<'rich_text'>) {
   // shape this build no longer knows lands here as an empty string).
   if (!props.html) return null;
   return (
-    <section className="py-16 sm:py-20">
+    <section className="py-section-tight">
       <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
         <Prose html={props.html} className="text-base leading-7 opacity-80" />
       </div>

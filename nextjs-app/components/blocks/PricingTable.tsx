@@ -11,13 +11,13 @@ const GRID_BY_COUNT = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3',
 export default function PricingTable(props: BlockProps<'pricing_table'>) {
   const columns = GRID_BY_COUNT[Math.min(props.plans.length, 4)];
   return (
-    <section className="py-20 sm:py-28">
+    <section className="py-section">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {(props.kicker || props.title) && (
           <div className="mb-12 text-center sm:mb-16">
             {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
             {props.title && (
-              <h2 className="text-3xl font-medium tracking-tight text-balance sm:text-4xl">
+              <h2 className="text-title tracking-tight text-balance">
                 {props.title}
               </h2>
             )}

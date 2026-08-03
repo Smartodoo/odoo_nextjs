@@ -23,7 +23,7 @@ export default function Testimonials(props: BlockProps<'testimonials'>) {
 
   if (spotlight && first) {
     return (
-      <section className="py-20 sm:py-28">
+      <section className="py-section">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {props.kicker && <p className="kicker mb-10 text-center">{props.kicker}</p>}
           <figure className="mx-auto max-w-3xl text-center">
@@ -49,7 +49,7 @@ export default function Testimonials(props: BlockProps<'testimonials'>) {
   }
 
   return (
-    <section className="py-20 sm:py-28">
+    <section className="py-section">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {props.kicker && <p className="kicker mb-10">{props.kicker}</p>}
         <div className="grid grid-cols-1 gap-x-10 gap-y-12 md:grid-cols-2 lg:grid-cols-3">

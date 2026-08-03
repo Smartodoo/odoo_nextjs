@@ -18,7 +18,7 @@ export default function Stats(props: BlockProps<'stats'>) {
   const columns = GRID_BY_COUNT[Math.min(props.items.length, 8)];
   return (
     <section
-      className="stat-band relative isolate overflow-hidden py-16 sm:py-20"
+      className="stat-band relative isolate overflow-hidden py-section-tight"
       style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">

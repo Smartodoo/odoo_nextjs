@@ -134,7 +134,15 @@ export default function ThemePanel() {
         {presets.map((preset) => (
           <button key={preset.name} type="button" data-testid={`preset-${preset.name}`}
             className="rounded border border-black/10 p-2 text-left text-xs hover:border-black/40"
-            onClick={() => update(structuredClone(preset.tokens))}>
+            onClick={() => update({
+              // A preset is a PALETTE (colors, fonts, layout, buttons) —
+              // it predates tokens v2, so parseTheme filled its typography
+              // and spacing with defaults. Copying those would silently
+              // reset the author's rhythm and type scale; keep theirs.
+              ...structuredClone(preset.tokens),
+              typography: draft.typography,
+              spacing: draft.spacing,
+            })}>
             <span className="mb-2 flex gap-1">
               {COLOR_KEYS.map((key) => (
                 <span key={key} className="h-4 w-4 rounded-sm border border-black/10"
@@ -172,6 +180,34 @@ export default function ThemePanel() {
             </select>
           </label>
         ))}
+      </div>
+
+      <h2 className="mt-8 font-medium">Typography &amp; rhythm</h2>
+      <div className="mt-3 flex gap-6 text-sm">
+        <label>Type scale
+          <select value={draft.typography.scale} data-testid="type-scale"
+            className="mt-1 block rounded border px-2 py-1"
+            onChange={(changed) => update({ ...draft,
+              typography: { ...draft.typography, scale: changed.target.value as ThemeTokens['typography']['scale'] } })}>
+            {['editorial', 'compact', 'display'].map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
+        <label>Heading weight
+          <select value={draft.typography.heading_weight} data-testid="heading-weight"
+            className="mt-1 block rounded border px-2 py-1"
+            onChange={(changed) => update({ ...draft,
+              typography: { ...draft.typography, heading_weight: changed.target.value as ThemeTokens['typography']['heading_weight'] } })}>
+            {['medium', 'regular', 'semibold'].map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
+        <label>Section spacing
+          <select value={draft.spacing.density} data-testid="spacing-density"
+            className="mt-1 block rounded border px-2 py-1"
+            onChange={(changed) => update({ ...draft,
+              spacing: { density: changed.target.value as ThemeTokens['spacing']['density'] } })}>
+            {['editorial', 'compact', 'airy'].map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
       </div>
 
       <h2 className="mt-8 font-medium">Layout</h2>

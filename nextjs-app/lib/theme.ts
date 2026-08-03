@@ -51,6 +51,21 @@ const themeSchema = z.object({
     secondary_style: z.enum(['fill', 'outline', 'flat']),
     radius: z.enum(['0', '0.25rem', '0.5rem', '2rem']),
   }).strict(),
+  // Tokens v2 (spec 2026-08-03). OPTIONAL with defaults, mirroring Python's
+  // OPTIONAL_TOP_KEYS: every stored theme and shipped preset predates these
+  // keys, and requiring them would fail-close every live site to the default
+  // theme. The first enum choice is the pre-v2 rendering.
+  typography: z.object({
+    scale: z.enum(['editorial', 'compact', 'display']),
+    heading_weight: z.enum(['medium', 'regular', 'semibold']),
+  }).strict().nullish().transform(
+    (value) => value ?? { scale: 'editorial' as const, heading_weight: 'medium' as const },
+  ),
+  spacing: z.object({
+    density: z.enum(['editorial', 'compact', 'airy']),
+  }).strict().nullish().transform(
+    (value) => value ?? { density: 'editorial' as const },
+  ),
 }).strict();
 
 export type ThemeTokens = z.infer<typeof themeSchema>;
@@ -71,6 +86,8 @@ export const DEFAULT_THEME: ThemeTokens = {
   fonts: { body: 'Inter', headings: 'Noto Serif' },
   layout: { header: 'default', footer: 'descriptive', menu_cc: 1, footer_cc: 1 },
   buttons: { primary_style: 'fill', secondary_style: 'outline', radius: '0.5rem' },
+  typography: { scale: 'editorial', heading_weight: 'medium' },
+  spacing: { density: 'editorial' },
 };
 
 export function parseTheme(document: unknown): ThemeTokens {
@@ -145,5 +162,38 @@ export function resolveCssVariables(theme: ThemeTokens): Record<string, string> 
   vars['--theme-font-body'] = FONT_VAR[theme.fonts.body];
   vars['--theme-font-headings'] = FONT_VAR[theme.fonts.headings];
   vars['--theme-radius'] = theme.buttons.radius;
+
+  const density = DENSITY_VARS[theme.spacing.density];
+  vars['--section-py'] = density.py;
+  vars['--section-py-tight'] = density.tight;
+  const scale = SCALE_VARS[theme.typography.scale];
+  vars['--type-display'] = scale.display;
+  vars['--type-title'] = scale.title;
+  vars['--theme-heading-weight'] = WEIGHT_VARS[theme.typography.heading_weight];
   return vars;
 }
+
+/**
+ * Tokens v2 → concrete CSS. Each enum choice maps to fluid clamp() values
+ * consumed by the `py-section`/`py-section-tight` and
+ * `text-display`/`text-title` utilities in globals.css. The `editorial`
+ * values reproduce the pre-v2 fixed rhythm (py-20→28, text-4xl→7xl,
+ * text-3xl→4xl) so a theme without the keys renders as it always did.
+ */
+const DENSITY_VARS: Record<ThemeTokens['spacing']['density'], { py: string; tight: string }> = {
+  editorial: { py: 'clamp(5rem, 9vw, 7rem)', tight: 'clamp(4rem, 7vw, 5rem)' },
+  compact: { py: 'clamp(3rem, 6vw, 4.5rem)', tight: 'clamp(2.5rem, 5vw, 3.5rem)' },
+  airy: { py: 'clamp(6.5rem, 12vw, 10rem)', tight: 'clamp(5rem, 9vw, 7rem)' },
+};
+
+const SCALE_VARS: Record<ThemeTokens['typography']['scale'], { display: string; title: string }> = {
+  editorial: { display: 'clamp(2.25rem, 5.5vw, 4.5rem)', title: 'clamp(1.875rem, 3vw, 2.25rem)' },
+  compact: { display: 'clamp(1.875rem, 4.5vw, 3.25rem)', title: 'clamp(1.5rem, 2.4vw, 1.875rem)' },
+  display: { display: 'clamp(2.75rem, 7vw, 5.75rem)', title: 'clamp(2.125rem, 3.6vw, 2.75rem)' },
+};
+
+const WEIGHT_VARS: Record<ThemeTokens['typography']['heading_weight'], string> = {
+  regular: '400',
+  medium: '500',
+  semibold: '600',
+};

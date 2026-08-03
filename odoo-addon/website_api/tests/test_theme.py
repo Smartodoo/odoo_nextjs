@@ -124,6 +124,43 @@ class TestThemeTokens(TransactionCase):
             with self.assertRaises(ValidationError, msg=path):
                 theme_tokens.validate_tokens(doc)
 
+    def test_a_v1_document_without_v2_keys_still_validates(self):
+        # THE backward-compat property of tokens v2 (spec 2026-08-03):
+        # every stored draft, published theme and shipped preset predates
+        # `typography`/`spacing`. If absence failed validation,
+        # sanitize_published would silently reset every live site to the
+        # default theme on the first read after deploy.
+        doc = _valid()
+        self.assertNotIn('typography', doc)
+        self.assertNotIn('spacing', doc)
+        cleaned = theme_tokens.validate_tokens(doc)
+        self.assertNotIn('typography', cleaned)  # absent stays absent
+
+    def test_typography_and_spacing_are_closed_enums(self):
+        for path, key, bad in (
+                ('typography', 'scale', 'huge'),
+                ('typography', 'heading_weight', '900'),
+                ('spacing', 'density', 'cozy')):
+            doc = _valid()
+            doc[path] = dict(theme_tokens.DEFAULT_THEME[path], **{key: bad})
+            with self.assertRaises(ValidationError, msg=f'{path}.{key}'):
+                theme_tokens.validate_tokens(doc)
+
+    def test_valid_v2_keys_round_trip(self):
+        doc = _valid()
+        doc['typography'] = {'scale': 'display', 'heading_weight': 'semibold'}
+        doc['spacing'] = {'density': 'airy'}
+        cleaned = theme_tokens.validate_tokens(doc)
+        self.assertEqual(cleaned['typography']['scale'], 'display')
+        self.assertEqual(cleaned['spacing']['density'], 'airy')
+
+    def test_unknown_keys_inside_v2_dicts_are_rejected(self):
+        doc = _valid()
+        doc['typography'] = {'scale': 'editorial', 'heading_weight': 'medium',
+                             'kerning': 'tight'}
+        with self.assertRaises(ValidationError):
+            theme_tokens.validate_tokens(doc)
+
     def test_non_dict_documents_are_rejected(self):
         for bad in (None, [], 'theme', 7):
             with self.assertRaises(ValidationError, msg=repr(bad)):

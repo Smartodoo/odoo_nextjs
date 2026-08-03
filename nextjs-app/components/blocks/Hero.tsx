@@ -43,8 +43,8 @@ export default function Hero(props: BlockProps<'hero'>) {
         <p className={`kicker mb-5 ${centered ? 'mx-auto' : ''}`}>{props.kicker}</p>
       )}
       <h1
-        className={`font-medium leading-[1.08] tracking-tight text-balance ${
-          minimal ? 'text-3xl sm:text-4xl lg:text-5xl' : 'text-4xl sm:text-6xl lg:text-7xl'
+        className={`tracking-tight text-balance ${
+          minimal ? 'text-title' : 'text-display'
         } ${centered ? 'mx-auto max-w-4xl' : 'max-w-4xl'}`}
         style={{ color: 'var(--o-cc1-headings)' }}
       >
@@ -94,7 +94,7 @@ export default function Hero(props: BlockProps<'hero'>) {
     <section className="hero-surface relative isolate overflow-hidden border-b border-hairline">
       <div
         className={`mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 ${
-          minimal ? 'py-14 sm:py-20' : 'py-20 sm:py-28 lg:py-32'
+          minimal ? 'py-section-tight' : 'py-section'
         } ${centered ? 'text-center' : ''}`}
       >
         {split ? (

@@ -10,7 +10,7 @@ import type { BlockProps } from '@/lib/blocks';
 export default function ImageText(props: BlockProps<'image_text'>) {
   const flip = props.side === 'right';
   return (
-    <section className="py-20 sm:py-28">
+    <section className="py-section">
       <div
         className={`mx-auto flex max-w-7xl flex-col items-center gap-10 px-4 sm:px-6 lg:flex-row lg:gap-16 lg:px-8 ${
           flip ? 'lg:flex-row-reverse' : ''
@@ -35,7 +35,7 @@ export default function ImageText(props: BlockProps<'image_text'>) {
         <div className="w-full lg:w-1/2">
           {props.kicker && <p className="kicker mb-4">{props.kicker}</p>}
           <h2
-            className="text-3xl font-medium tracking-tight text-balance sm:text-4xl"
+            className="text-title tracking-tight text-balance"
             style={{ color: 'var(--o-cc1-headings)' }}
           >
             {props.title}

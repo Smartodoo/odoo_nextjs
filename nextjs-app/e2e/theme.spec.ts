@@ -115,6 +115,45 @@ test('publishing a preset restyles the public site; a draft alone does not', asy
   await anonymous.close();
 });
 
+test('published v2 tokens reach the public page as CSS variables', async ({ page, browser }) => {
+  // Tokens v2 (spec 2026-08-03): density and type scale chosen in the panel
+  // must land on the anonymous visitor's <html> — that is the whole feature.
+  await signIn(page, EDITOR_LOGIN, EDITOR_PASSWORD);
+  await page.goto('/editor/theme');
+  await expect(page.getByTestId('theme-panel')).toBeVisible();
+
+  await page.getByTestId('spacing-density').selectOption('compact');
+  await page.getByTestId('type-scale').selectOption('display');
+  await page.getByTestId('heading-weight').selectOption('semibold');
+  await expect(page.getByTestId('theme-status')).toHaveText('Saved', { timeout: 10_000 });
+  await page.getByTestId('theme-publish').click();
+  await expect(page.getByTestId('theme-status')).toHaveText('Published');
+  await drainRevalidationOutbox(odoo);
+
+  const anonymous = await browser.newContext();
+  const publicPage = await anonymous.newPage();
+  const cssVar = (name: string) =>
+    publicPage.evaluate(
+      (variable) => getComputedStyle(document.documentElement).getPropertyValue(variable).trim(),
+      name,
+    );
+  await expect.poll(async () => {
+    await publicPage.goto('/');
+    return cssVar('--theme-heading-weight');
+  }, { timeout: 15_000 }).toBe('600');
+  expect(await cssVar('--section-py')).toBe('clamp(3rem, 6vw, 4.5rem)');
+  expect(await cssVar('--type-display')).toBe('clamp(2.75rem, 7vw, 5.75rem)');
+  // And the variables must be CONSUMED: the hero's vertical padding at the
+  // compact density is strictly below the editorial minimum of 5rem = 80px.
+  const heroPad = await publicPage.evaluate(() => {
+    const hero = document.querySelector('.py-section, .py-section-tight');
+    return hero ? parseFloat(getComputedStyle(hero).paddingTop) : null;
+  });
+  expect(heroPad).not.toBeNull();
+  expect(heroPad!).toBeLessThan(80);
+  await anonymous.close();
+});
+
 test('the theme endpoints refuse non-editors', async ({ page }) => {
   const anonymous = await page.request.get('/api/v1/composer/theme');
   expect(anonymous.status()).toBe(401);
