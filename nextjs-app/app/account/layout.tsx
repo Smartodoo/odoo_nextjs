@@ -14,7 +14,8 @@ export const dynamic = 'force-dynamic';
 export default function AccountLayout({ children }: { children: React.ReactNode }) {
   return (
     <main data-testid="account-shell" className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Your account</h1>
+      <p className="kicker mb-2">Your account</p>
+      <h1 className="text-3xl font-medium tracking-tight">Orders &amp; documents</h1>
       <div className="mt-6">
         <AccountTabs />
       </div>
