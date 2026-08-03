@@ -6,6 +6,7 @@
   --color-brand: var(--o-color-1);
   --color-surface: var(--o-cc2-bg);
   --color-oncc1: var(--o-cc1-text);
+  --color-hairline: var(--theme-border);
   --font-sans: var(--theme-font-body);
   --font-heading: var(--theme-font-headings);
   --radius-theme: var(--theme-radius);
@@ -21,6 +22,10 @@
   /* One accent, used sparingly: feature tiles, quote marks, the highlighted
      plan and the ambient gradients behind the hero, stat band and CTA. */
   --brand: var(--o-color-1, #714b67);
+  /* Hairline rule color, resolved against the TEXT color of whatever surface
+     uses it — so a dark cc5 band gets a light hairline for free. currentColor
+     inside color-mix resolves at the element that uses the variable. */
+  --theme-border: color-mix(in srgb, currentColor 15%, transparent);
 }
 
 body {
@@ -142,4 +147,46 @@ h1, h2, h3, h4 {
     linear-gradient(color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px);
   background-size: auto, 34px 34px, 34px 34px;
+}
+
+/* --------------------------------------------------------------------------
+   Editorial primitives (2026-08-03 visual design).
+   Section rhythm convention: content blocks py-20 sm:py-28; utility pages
+   keep py-10. Headings are serif via --theme-font-headings; the kicker is
+   the sans counterpoint above them.
+   -------------------------------------------------------------------------- */
+.kicker {
+  font-family: var(--theme-font-body, system-ui, sans-serif);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+}
+
+.link-editorial {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  transition: text-decoration-color 0.15s;
+}
+.link-editorial:hover { text-decoration-color: currentColor; }
+
+.input-theme,
+.select-theme {
+  width: 100%;
+  border-radius: var(--theme-radius, 0.5rem);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: transparent;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  color: inherit;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.input-theme:focus,
+.select-theme:focus {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);
 }
