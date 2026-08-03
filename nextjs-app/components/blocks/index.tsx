@@ -63,8 +63,23 @@ export function renderBlock(block: Block, key: number | string) {
  * key '1', and React would reuse one's DOM for the other. `sanitize_published`
  * normalises a missing id to '', so mixed id/no-id compositions are reachable.
  */
-export function renderBlocks(blocks: Block[]) {
-  return blocks.map((block, index) =>
-    renderBlock(block, block.id ? `id:${block.id}` : `at:${index}`),
-  );
+export function renderBlocks(blocks: Block[], options?: { anchors?: boolean }) {
+  if (!options?.anchors) {
+    return blocks.map((block, index) =>
+      renderBlock(block, block.id ? `id:${block.id}` : `at:${index}`),
+    );
+  }
+  // Anchor mode — DRAFT previews only: the composer's live preview iframe
+  // scrolls to `[data-block-id]` when a card is selected. A plain block-level
+  // div is layout-neutral (full-bleed sections stay full-bleed), and the
+  // public render skips it to keep the served DOM identical to before.
+  return blocks.map((block, index) => {
+    const rendered = renderBlock(block, block.id ? `id:${block.id}` : `at:${index}`);
+    if (!rendered || !block.id) return rendered;
+    return (
+      <div key={`anchor:${block.id}`} data-block-id={block.id}>
+        {rendered}
+      </div>
+    );
+  });
 }

@@ -16,7 +16,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiCallError, primeCsrf } from '@/lib/api';
 import type { BlockType, PageContent } from '@/lib/blocks';
@@ -64,6 +64,34 @@ export default function EditorShell({ slug }: { slug: string }) {
   const [busy, setBusy] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
+  // The live preview pane (spec 2026-08-03): an iframe rendering the REAL
+  // draft route through the production block components. `null` = closed;
+  // the src is /api/draft/enable, which verifies the token, re-checks the
+  // editor group against Odoo, sets the draft cookie and redirects to the
+  // page — the same gate the open-in-tab preview walks.
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+  const previewFrame = useRef<HTMLIFrameElement | null>(null);
+
+  /** Reload the pane so it shows what was just saved. The draft-mode COOKIE
+   *  outlives the one-shot token, so a plain reload re-renders the draft. */
+  const refreshPreview = useCallback(() => {
+    try {
+      previewFrame.current?.contentWindow?.location.reload();
+    } catch {
+      // Same-origin by construction; a not-yet-loaded frame just skips.
+    }
+  }, []);
+
+  /** Scroll the pane to a block's anchor (renderBlocks anchor mode). */
+  const scrollPreviewTo = useCallback((id: string) => {
+    try {
+      previewFrame.current?.contentWindow?.document
+        ?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch {
+      // Frame mid-navigation — nothing to sync against.
+    }
+  }, []);
 
   const sensors = useSensors(
     // A small activation distance: without it every click on a card's buttons
@@ -203,6 +231,7 @@ export default function EditorShell({ slug }: { slug: string }) {
       );
       setDirty(false);
       setNotice({ kind: 'info', text: 'Draft saved.' });
+      refreshPreview();
       return true;
     } catch (error) {
       report(error, 'Could not save this draft.');
@@ -210,7 +239,7 @@ export default function EditorShell({ slug }: { slug: string }) {
     } finally {
       setBusy(false);
     }
-  }, [content, report, slug]);
+  }, [content, refreshPreview, report, slug]);
 
   const publish = useCallback(async () => {
     setBusy(true);
@@ -233,12 +262,13 @@ export default function EditorShell({ slug }: { slug: string }) {
           : current,
       );
       setNotice({ kind: 'info', text: `v${result.published_version} live` });
+      refreshPreview();
     } catch (error) {
       report(error, 'Could not publish this page.');
     } finally {
       setBusy(false);
     }
-  }, [content, dirty, report, slug]);
+  }, [content, dirty, refreshPreview, report, slug]);
 
   const preview = useCallback(async () => {
     setBusy(true);
@@ -255,6 +285,26 @@ export default function EditorShell({ slug }: { slug: string }) {
       setBusy(false);
     }
   }, [report, slug]);
+
+  const toggleLivePreview = useCallback(async () => {
+    if (previewSrc) {
+      setPreviewSrc(null);
+      return;
+    }
+    setBusy(true);
+    setNotice(null);
+    try {
+      await primeCsrf();
+      const { token } = await mintPreviewToken(slug);
+      // One-shot: the enable route consumes the token and leaves the
+      // draft-mode cookie behind, which is what save-refreshes ride on.
+      setPreviewSrc(`/api/draft/enable?token=${encodeURIComponent(token)}`);
+    } catch (error) {
+      report(error, 'Could not open the live preview.');
+    } finally {
+      setBusy(false);
+    }
+  }, [previewSrc, report, slug]);
 
   if (status === 'loading') {
     return (
@@ -297,7 +347,10 @@ export default function EditorShell({ slug }: { slug: string }) {
   const disabled = !hydrated || busy;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-6" data-testid="editor-shell">
+    <main
+      className={`mx-auto w-full px-4 py-6 ${previewSrc ? 'max-w-none' : 'max-w-6xl'}`}
+      data-testid="editor-shell"
+    >
       <div className="sticky top-[57px] z-30 -mx-4 mb-6 border-b border-neutral-200 bg-white/90 px-4 py-3 backdrop-blur dark:border-neutral-800 dark:bg-neutral-950/90">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
@@ -346,6 +399,15 @@ export default function EditorShell({ slug }: { slug: string }) {
             >
               Preview
             </button>
+            <button
+              type="button"
+              onClick={toggleLivePreview}
+              disabled={disabled}
+              data-testid="editor-live-preview"
+              className="rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium transition hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            >
+              {previewSrc ? 'Close preview' : 'Live preview'}
+            </button>
           </div>
         </div>
         {notice && (
@@ -363,7 +425,13 @@ export default function EditorShell({ slug }: { slug: string }) {
         )}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_16rem]">
+      <div
+        className={`grid gap-6 ${
+          previewSrc
+            ? 'lg:grid-cols-[minmax(0,30rem)_minmax(0,1fr)_14rem]'
+            : 'lg:grid-cols-[1fr_16rem]'
+        }`}
+      >
         <div>
           {blocks.length === 0 ? (
             <p
@@ -387,9 +455,10 @@ export default function EditorShell({ slug }: { slug: string }) {
                       count={blocks.length}
                       expanded={expandedId === block.id}
                       disabled={disabled}
-                      onToggle={() =>
-                        setExpandedId((current) => (current === block.id ? null : block.id))
-                      }
+                      onToggle={() => {
+                        setExpandedId((current) => (current === block.id ? null : block.id));
+                        if (expandedId !== block.id) scrollPreviewTo(block.id);
+                      }}
                       onMove={(delta) => move(index, delta)}
                       onRemove={() => removeBlock(block.id)}
                     >
@@ -404,6 +473,21 @@ export default function EditorShell({ slug }: { slug: string }) {
             </DndContext>
           )}
         </div>
+
+        {previewSrc && (
+          <div className="hidden lg:block">
+            <iframe
+              ref={previewFrame}
+              src={previewSrc}
+              title="Draft preview"
+              data-testid="editor-preview-frame"
+              className="sticky top-32 h-[calc(100vh-9.5rem)] w-full rounded-xl border border-neutral-200 bg-white dark:border-neutral-800"
+            />
+            <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+              Renders the saved draft — updates on each save.
+            </p>
+          </div>
+        )}
 
         <aside className="lg:sticky lg:top-32 lg:self-start">
           <BlockPalette onAdd={addBlock} disabled={disabled} />

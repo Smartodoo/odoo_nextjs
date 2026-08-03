@@ -62,5 +62,12 @@ export async function GET(request: NextRequest) {
   }
   (await draftMode()).enable();
   const destination = claims.slug === 'home' ? '/' : `/${claims.slug}`;
-  return NextResponse.redirect(new URL(destination, request.url));
+  // RELATIVE Location on purpose. `new URL(destination, request.url)` bakes
+  // in the hostname `next start` was configured with (localhost), so a
+  // browser that reached us as 127.0.0.1 — or any proxy alias — was bounced
+  // to a DIFFERENT origin, where neither the Odoo session nor the just-set
+  // draft cookie exists and the preview silently shows the published page.
+  // A relative redirect keeps whatever origin the browser used; SAFE_SLUG
+  // above guarantees the value cannot be protocol-relative.
+  return new NextResponse(null, { status: 307, headers: { Location: destination } });
 }

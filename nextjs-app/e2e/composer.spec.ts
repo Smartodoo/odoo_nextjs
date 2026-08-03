@@ -30,9 +30,14 @@ const EDITOR_LOGIN = process.env.ODOO_LOGIN ?? 'admin';
 const EDITOR_PASSWORD = process.env.ODOO_PASSWORD ?? 'admin';
 
 const ORIGINS_PARAM = 'website_api.allowed_origins';
+// Must match the PREVIEW_SECRET the Next server was started with, or the
+// live-preview test fails on the token signature rather than on the feature.
+const PREVIEW_PARAM = 'website_api.preview_secret';
+const PREVIEW_SECRET = process.env.PREVIEW_SECRET ?? 'dev-preview-secret';
 
 let odoo: APIRequestContext;
 let originalOrigins: string | false;
+let originalPreviewSecret: string | false;
 let originalDraft: unknown;
 let originalPublished: unknown;
 let originalVersion: number;
@@ -71,6 +76,8 @@ test.beforeAll(async () => {
   // "Origin not allowed" — which looks exactly like a broken editor guard.
   originalOrigins = await getConfigParam(odoo, ORIGINS_PARAM);
   await setConfigParam(odoo, ORIGINS_PARAM, BASE_URL);
+  originalPreviewSecret = await getConfigParam(odoo, PREVIEW_PARAM);
+  await setConfigParam(odoo, PREVIEW_PARAM, PREVIEW_SECRET);
 
   await deleteUsersByLogin(odoo, PORTAL_LOGIN);
   await createPortalUser(odoo, {
@@ -106,6 +113,8 @@ test.afterAll(async () => {
   ]);
   await deleteUsersByLogin(odoo, PORTAL_LOGIN);
   await setConfigParam(odoo, ORIGINS_PARAM, originalOrigins === false ? null : originalOrigins);
+  await setConfigParam(
+    odoo, PREVIEW_PARAM, originalPreviewSecret === false ? null : originalPreviewSecret);
   await odoo.dispose();
 });
 
@@ -216,6 +225,29 @@ test.describe('as an editor', () => {
     await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
     await expect(page.getByTestId('editor-error')).toHaveCount(0);
     await expect(page.getByTestId('editor-message')).toContainText('Draft saved');
+  });
+
+  test('the live preview pane renders the saved draft through the real page route', async ({ page }) => {
+    await page.getByTestId('editor-live-preview').click();
+    const frame = page.frameLocator('[data-testid="editor-preview-frame"]');
+    // The pane walked /api/draft/enable: token verified, editor group
+    // re-checked against Odoo, draft cookie set — the amber draft banner is
+    // the page route's own draft branch rendering inside the iframe.
+    await expect(frame.getByTestId('draft-preview')).toBeVisible({ timeout: 15_000 });
+
+    const heroCard = page.getByTestId('block-card').filter({ hasText: /hero/i }).first();
+    await heroCard.getByTestId('block-edit').click();
+    await expect(page.getByTestId('block-form')).toBeVisible();
+    const marker = `E2E Live Preview ${Date.now()}`;
+    await page.getByTestId('block-form').getByLabel(/title/i).first().fill(marker);
+    await page.getByTestId('editor-save').click();
+    await expect(page.getByTestId('editor-dirty')).toHaveCount(0);
+
+    // Save reloads the pane; the marker arrives via the production block
+    // component, not an editor-side mock.
+    await expect(frame.getByText(marker)).toBeVisible({ timeout: 15_000 });
+    await page.getByTestId('editor-live-preview').click();
+    await expect(page.getByTestId('editor-preview-frame')).toHaveCount(0);
   });
 
   test('a layout variant chosen in the editor survives save and reload', async ({ page }) => {

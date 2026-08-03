@@ -94,7 +94,7 @@ export default async function ComposedPage({ params }: Props) {
             Exit
           </Link>
         </div>
-        {renderBlocks(draft.draft?.blocks ?? [])}
+        {renderBlocks(draft.draft?.blocks ?? [], { anchors: true })}
       </main>
     );
   }
