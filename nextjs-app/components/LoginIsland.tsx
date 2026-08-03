@@ -83,7 +83,7 @@ export default function LoginIsland() {
         <label className="block">
           Authentication code
           <input name="totp_token" inputMode="numeric" autoComplete="one-time-code"
-                 className="mt-1 w-full rounded border px-3 py-2" data-testid="totp-input" />
+                 className="input-theme mt-1" data-testid="totp-input" />
         </label>
         <button type="submit" disabled={!ready || busy}
                 className="btn-theme-primary px-4 py-2" data-testid="totp-submit">
@@ -106,12 +106,12 @@ export default function LoginIsland() {
           out of the storefront.
         */}
         <input name="login" type="text" autoComplete="username"
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="login-input" />
+               className="input-theme mt-1" data-testid="login-input" />
       </label>
       <label className="block">
         Password
         <input name="password" type="password" autoComplete="current-password"
-               className="mt-1 w-full rounded border px-3 py-2" data-testid="password-input" />
+               className="input-theme mt-1" data-testid="password-input" />
       </label>
       <button type="submit" disabled={!ready || busy}
               className="btn-theme-primary px-4 py-2" data-testid="login-submit">

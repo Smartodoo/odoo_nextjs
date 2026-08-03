@@ -38,7 +38,7 @@ export default function CartContents() {
     <div data-testid="cart-contents">
       <ul>
         {cart.lines.map((line) => (
-          <li key={line.id} className="flex items-center gap-4 border-b py-3" data-testid="cart-line">
+          <li key={line.id} className="flex items-center gap-4 border-b border-hairline py-4" data-testid="cart-line">
             <span className="flex-1" data-testid="cart-line-name">{line.name}</span>
             <input
               type="number"
@@ -47,7 +47,7 @@ export default function CartContents() {
               onChange={async (event) => {
                 apply(await setLineQuantity(line.id, Number(event.target.value)));
               }}
-              className="w-16 rounded border px-2 py-1"
+              className="input-theme w-16 px-2 py-1 text-center"
               aria-label={`Quantity for ${line.name}`}
               data-testid="cart-line-qty"
             />
@@ -55,6 +55,7 @@ export default function CartContents() {
             <button
               type="button"
               onClick={async () => apply(await removeLine(line.id))}
+              className="link-editorial text-sm opacity-70 hover:opacity-100"
               data-testid="cart-line-remove"
             >
               Remove
@@ -63,7 +64,7 @@ export default function CartContents() {
         ))}
       </ul>
 
-      <dl className="mt-6 space-y-1" data-testid="cart-totals">
+      <dl className="mt-6 space-y-1.5 border-t border-hairline pt-4" data-testid="cart-totals">
         <div className="flex justify-between">
           <dt>Subtotal</dt><dd data-testid="cart-subtotal">{cart.amount_untaxed}</dd>
         </div>

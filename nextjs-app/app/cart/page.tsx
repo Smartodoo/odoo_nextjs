@@ -8,8 +8,9 @@ export const metadata = { title: 'Your cart' };
 
 export default function CartPage() {
   return (
-    <main className="mx-auto max-w-3xl p-8">
-      <h1 className="mb-6 text-2xl font-semibold">Your cart</h1>
+    <main className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">
+      <p className="kicker mb-3">Checkout · step 0</p>
+      <h1 className="mb-8 text-3xl font-medium tracking-tight">Your cart</h1>
       <CartContents />
     </main>
   );
