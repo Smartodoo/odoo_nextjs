@@ -22,7 +22,7 @@ function NavLinks({ className }: { className?: string }) {
     <>
       {NAV.map((item) => (
         <Link key={item.href} href={item.href} prefetch={false}
-          className={className ?? 'opacity-80 transition hover:opacity-100'}
+          className={className ?? 'text-xs font-semibold uppercase tracking-[0.14em] opacity-70 transition hover:opacity-100'}
           data-testid={item.testid}>
           {item.label}
         </Link>
@@ -41,10 +41,10 @@ export default function SiteHeader({ tokens }: { tokens: ThemeTokens }) {
 
   if (variant === 'centered') {
     return (
-      <header className="sticky top-0 z-40 border-b border-black/10" style={style} data-testid="site-header" data-variant="centered">
+      <header className="sticky top-0 z-40 border-b border-hairline" style={style} data-testid="site-header" data-variant="centered">
         <div className="mx-auto flex w-full max-w-7xl flex-col items-center gap-2 px-4 py-3.5">
-          <Link href="/" prefetch={false} className="text-lg font-semibold tracking-tight">Shop</Link>
-          <nav className="flex items-center gap-6 text-sm">
+          <Link href="/" prefetch={false} className="font-heading text-lg font-medium tracking-tight">Shop</Link>
+          <nav className="flex items-center gap-6">
             <NavLinks />
             <MiniCart />
             <AccountLink />
@@ -57,7 +57,7 @@ export default function SiteHeader({ tokens }: { tokens: ThemeTokens }) {
     return (
       <header className="sticky top-0 z-40" style={style} data-testid="site-header" data-variant="minimal">
         <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-2 text-sm">
-          <Link href="/" prefetch={false} className="font-semibold">Shop</Link>
+          <Link href="/" prefetch={false} className="font-heading font-medium">Shop</Link>
           <nav className="flex items-center gap-4">
             <NavLinks />
             <MiniCart />
@@ -68,10 +68,10 @@ export default function SiteHeader({ tokens }: { tokens: ThemeTokens }) {
     );
   }
   return (
-    <header className="sticky top-0 z-40 border-b border-black/10 backdrop-blur" style={style} data-testid="site-header" data-variant="default">
+    <header className="sticky top-0 z-40 border-b border-hairline backdrop-blur" style={style} data-testid="site-header" data-variant="default">
       <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
-        <Link href="/" prefetch={false} className="text-lg font-semibold tracking-tight">Shop</Link>
-        <nav className="flex items-center gap-4 text-sm sm:gap-6">
+        <Link href="/" prefetch={false} className="font-heading text-lg font-medium tracking-tight">Shop</Link>
+        <nav className="flex items-center gap-5 sm:gap-7">
           <NavLinks />
           <MiniCart />
           <AccountLink />
