@@ -202,6 +202,14 @@ cd nextjs-app && npm run test:e2e
 - **First theme creation goes through `_create_for_website()`.** Its unique-conflict conversion is deliberately a retryable `SerializationFailure` with a real `40001` pgcode; do not replace it with search-then-create, which races under Odoo's REPEATABLE READ requests. Composer reads/writes stay as-user — only the narrow public published projection uses `sudo()`.
 - **Never reintroduce hardcoded `neutral-*`/`dark:` colour classes on themed surfaces.** Colour, font and radius come from CSS variables, and a `ccN` background must pair with the *same* N's text colour (`--o-ccN-bg` with `--o-ccN-text`) or a dark palette makes the surface illegible.
 
+### Editorial design (2026-08-03 visual redesign — verified, do not "fix" back)
+
+- **The editorial primitives (`.kicker`, `.link-editorial`, `.input-theme`/`.select-theme`) MUST stay inside `@layer components`** in `globals.css`. Unlayered custom CSS beats Tailwind v4's layered utilities regardless of specificity — measured: `.input-theme`'s `width:100%` silently defeated `w-16` on quantity inputs until the block was layered.
+- **`--theme-border` is ONE global `color-mix(in srgb, currentColor 15%, transparent)`**, consumed via the `border-hairline`/`ring-hairline`/`divide-hairline` utilities. `currentColor` resolves at the using element, so dark bands get light hairlines for free — do not convert it to per-cc variants, and never reintroduce `border-black/10`.
+- **`kicker` is an optional 80-code-point string prop on 11 block types** (all except `rich_text` and `logo_strip`), hand-kept in BOTH twins (`utils/blocks.py` + `lib/blocks.ts`). Absent renders nothing; no migration existed or is needed.
+- Default theme fonts are **Noto Serif headings / Inter body** in both twins. Applying a preset in the theme panel copies the preset's fonts too — restoring a palette can silently un-serif the site; re-pick the fonts after.
+- Section rhythm: content blocks `py-20 sm:py-28`; headings are `font-medium tracking-tight` (serif carries the weight); body links use `.link-editorial`, chrome nav uses uppercase `tracking-[0.14em]` micro-labels.
+
 ## Next.js gotchas
 
 - The installed major is **Next 16**, not 15 as older docs say. `cookies()` and route `params` are **async** — `await` them.
