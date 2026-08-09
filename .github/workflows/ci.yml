@@ -64,7 +64,10 @@ jobs:
           # (force_report_rendering) instead of accepting Odoo's silent HTML
           # fallback under test_enable; without the binary they fail LOUDLY,
           # which is the designed behaviour.
-          sudo apt-get install -y --no-install-recommends wkhtmltopdf
+          # libldap2-dev + libsasl2-dev supply lber.h/ldap.h so python-ldap
+          # (an Odoo requirement) can compile its C extension from source.
+          sudo apt-get install -y --no-install-recommends \
+            wkhtmltopdf libldap2-dev libsasl2-dev
           pip install -r odoo/requirements.txt
       - name: Run the addon suite
         # --test-enable needs the server stopped, which is naturally true here:
@@ -136,7 +139,10 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends wkhtmltopdf
+          # libldap2-dev + libsasl2-dev supply lber.h/ldap.h so python-ldap
+          # (an Odoo requirement) can compile its C extension from source.
+          sudo apt-get install -y --no-install-recommends \
+            wkhtmltopdf libldap2-dev libsasl2-dev
           pip install -r odoo/requirements.txt
           cd nextjs-app && npm ci && npx playwright install --with-deps chromium
       - name: Initialise the database (demo data, like the dev machine)
