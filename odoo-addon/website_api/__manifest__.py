@@ -1,6 +1,6 @@
 {
     'name': 'Website API',
-    'version': '19.0.2.0.0',
+    'version': '19.0.3.0.0',
     'category': 'Website',
     'summary': 'REST API for Next.js frontend',
     # website_sale / website_event / website_blog pull in sale, event, website
