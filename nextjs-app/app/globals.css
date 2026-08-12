@@ -1,85 +1,185 @@
 @import "tailwindcss";
 
+/* Class-based dark mode: `dark:` utilities target the .dark class the no-flash
+   script toggles on <html>, not prefers-color-scheme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-brand: var(--o-color-1);
-  --color-surface: var(--o-cc2-bg);
-  --color-oncc1: var(--o-cc1-text);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  /* Editorial aliases: hairline (currentColor, adapts per surface), the single
+     accent used by ambient decoration, and the muted "surface" band. */
   --color-hairline: var(--theme-border);
-  --font-sans: var(--theme-font-body);
-  --font-heading: var(--theme-font-headings);
-  --radius-theme: var(--theme-radius);
+  --color-brand: var(--primary);
+  --color-surface: var(--muted);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+  /* Headings render in the theme's serif slot — the `font-heading` utility used
+     across the blocks, and the editorial serif look carried over from v1. */
+  --font-heading: var(--font-serif);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
-:root {
-  /* The theme owns the palette now: <html> carries the --o-* variables the
-     layout emits, and these bridge them into the names older components use.
-     No prefers-color-scheme override — dark palettes come from picking a
-     dark preset, which is Odoo's model too. */
-  --background: var(--o-cc1-bg, #ffffff);
-  --foreground: var(--o-cc1-text, #171717);
-  /* One accent, used sparingly: feature tiles, quote marks, the highlighted
-     plan and the ambient gradients behind the hero, stat band and CTA. */
-  --brand: var(--o-color-1, #714b67);
-  /* Hairline rule color, resolved against the TEXT color of whatever surface
-     uses it — so a dark cc5 band gets a light hairline for free. currentColor
-     inside color-mix resolves at the element that uses the variable. */
-  --theme-border: color-mix(in srgb, currentColor 15%, transparent);
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--theme-font-body, system-ui, sans-serif);
-}
-
-h1, h2, h3, h4 {
-  font-family: var(--theme-font-headings, inherit);
+@layer base {
+  /* Fallback palette (tweakcn modern-minimal). ThemeStyle injects the
+     published theme's :root/.dark which override these by source order; kept so
+     global-error boundaries and tests still render a coherent theme. The .dark
+     block applies when the no-flash script adds .dark to <html>. */
+  :root {
+    --background: oklch(1.00 0 0);
+    --foreground: oklch(0.32 0 0);
+    --card: oklch(1.00 0 0);
+    --card-foreground: oklch(0.32 0 0);
+    --popover: oklch(1.00 0 0);
+    --popover-foreground: oklch(0.32 0 0);
+    --primary: oklch(0.62 0.19 259.81);
+    --primary-foreground: oklch(1.00 0 0);
+    --secondary: oklch(0.97 0.00 264.54);
+    --secondary-foreground: oklch(0.45 0.03 256.80);
+    --muted: oklch(0.98 0.00 247.84);
+    --muted-foreground: oklch(0.55 0.02 264.36);
+    --accent: oklch(0.95 0.03 236.82);
+    --accent-foreground: oklch(0.38 0.14 265.52);
+    --destructive: oklch(0.64 0.21 25.33);
+    --destructive-foreground: oklch(1.00 0 0);
+    --border: oklch(0.93 0.01 264.53);
+    --input: oklch(0.93 0.01 264.53);
+    --ring: oklch(0.62 0.19 259.81);
+    --chart-1: oklch(0.62 0.19 259.81);
+    --chart-2: oklch(0.55 0.22 262.88);
+    --chart-3: oklch(0.49 0.22 264.38);
+    --chart-4: oklch(0.42 0.18 265.64);
+    --chart-5: oklch(0.38 0.14 265.52);
+    --sidebar: oklch(0.98 0.00 247.84);
+    --sidebar-foreground: oklch(0.32 0 0);
+    --sidebar-primary: oklch(0.62 0.19 259.81);
+    --sidebar-primary-foreground: oklch(1.00 0 0);
+    --sidebar-accent: oklch(0.95 0.03 236.82);
+    --sidebar-accent-foreground: oklch(0.38 0.14 265.52);
+    --sidebar-border: oklch(0.93 0.01 264.53);
+    --sidebar-ring: oklch(0.62 0.19 259.81);
+    --radius: 0.375rem;
+    /* One accent, used sparingly by the ambient gradients. */
+    --brand: var(--primary);
+    /* Hairline rule, resolved against the TEXT colour of whatever surface uses
+       it — a dark band gets a light hairline for free. */
+    --theme-border: color-mix(in srgb, currentColor 15%, transparent);
+    --tracking-normal: 0em;
+  }
+  .dark {
+    --background: oklch(0.20 0 0);
+    --foreground: oklch(0.92 0 0);
+    --card: oklch(0.27 0 0);
+    --card-foreground: oklch(0.92 0 0);
+    --popover: oklch(0.27 0 0);
+    --popover-foreground: oklch(0.92 0 0);
+    --primary: oklch(0.62 0.19 259.81);
+    --primary-foreground: oklch(1.00 0 0);
+    --secondary: oklch(0.27 0 0);
+    --secondary-foreground: oklch(0.92 0 0);
+    --muted: oklch(0.27 0 0);
+    --muted-foreground: oklch(0.72 0 0);
+    --accent: oklch(0.38 0.14 265.52);
+    --accent-foreground: oklch(0.88 0.06 254.13);
+    --destructive: oklch(0.64 0.21 25.33);
+    --destructive-foreground: oklch(1.00 0 0);
+    --border: oklch(0.37 0 0);
+    --input: oklch(0.37 0 0);
+    --ring: oklch(0.62 0.19 259.81);
+    --chart-1: oklch(0.71 0.14 254.62);
+    --chart-2: oklch(0.62 0.19 259.81);
+    --chart-3: oklch(0.55 0.22 262.88);
+    --chart-4: oklch(0.49 0.22 264.38);
+    --chart-5: oklch(0.42 0.18 265.64);
+    --sidebar: oklch(0.20 0 0);
+    --sidebar-foreground: oklch(0.92 0 0);
+    --sidebar-primary: oklch(0.62 0.19 259.81);
+    --sidebar-primary-foreground: oklch(1.00 0 0);
+    --sidebar-accent: oklch(0.38 0.14 265.52);
+    --sidebar-accent-foreground: oklch(0.88 0.06 254.13);
+    --sidebar-border: oklch(0.37 0 0);
+    --sidebar-ring: oklch(0.62 0.19 259.81);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans, system-ui, sans-serif);
+    letter-spacing: var(--tracking-normal, 0em);
+  }
+  h1, h2, h3, h4 { font-family: var(--font-heading, var(--font-serif, inherit)); }
 }
 
 /* --------------------------------------------------------------------------
-   Theme buttons. One pair of classes so every primary/secondary action reads
-   the theme's colour + radius tokens; their independent fill/outline/flat
-   choices come from data attributes set once on <body> in app/layout.tsx.
+   Semantic surfaces. Each pairs a background with its correct foreground so a
+   block never hand-pairs colours — the guarantee that keeps dark bands legible
+   (replaces the old cc1..cc5 combinations). Secondary text inside uses the
+   `text-muted-foreground` utility.
+   -------------------------------------------------------------------------- */
+@layer components {
+  .surface-base { background: var(--background); color: var(--foreground); }
+  .surface-muted { background: var(--muted); color: var(--foreground); }
+  .surface-card { background: var(--card); color: var(--card-foreground); }
+  .surface-primary { background: var(--primary); color: var(--primary-foreground); }
+  .surface-accent { background: var(--accent); color: var(--accent-foreground); }
+}
+
+/* --------------------------------------------------------------------------
+   Theme buttons. Filled primary / secondary reading the shadcn tokens + radius.
+   (The old fill/outline/flat data-attribute variants were dropped with the v1
+   `buttons` token block.)
    -------------------------------------------------------------------------- */
 .btn-theme-primary {
-  border-radius: var(--theme-radius);
-  background: var(--o-cc1-btn-primary);
-  color: #fff;
-  border: 1px solid var(--o-cc1-btn-primary);
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border: 1px solid var(--primary);
 }
 .btn-theme-primary:hover { filter: brightness(0.92); }
-[data-btn-primary-style='outline'] .btn-theme-primary,
-.btn-theme-primary[data-style='outline'] {
-  background: transparent;
-  color: var(--o-cc1-btn-primary);
-}
-[data-btn-primary-style='flat'] .btn-theme-primary,
-.btn-theme-primary[data-style='flat'] { border-color: transparent; background: transparent; color: var(--o-cc1-btn-primary); }
 .btn-theme-secondary {
-  border-radius: var(--theme-radius);
-  background: var(--o-cc1-btn-secondary);
-  color: var(--o-cc1-text);
-  border: 1px solid var(--o-cc1-btn-secondary);
+  border-radius: var(--radius);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  border: 1px solid var(--secondary);
 }
-[data-btn-secondary-style='outline'] .btn-theme-secondary,
-.btn-theme-secondary[data-style='outline'] {
-  background: transparent;
-  color: var(--o-cc1-btn-secondary);
-}
-[data-btn-secondary-style='flat'] .btn-theme-secondary,
-.btn-theme-secondary[data-style='flat'] {
-  border-color: transparent;
-  background: transparent;
-  color: var(--o-cc1-btn-secondary);
-}
+.btn-theme-secondary:hover { filter: brightness(0.96); }
 
 /* --------------------------------------------------------------------------
-   Typography for server-sanitized HTML. Every rule here is scoped to
-   .prose-basic, which only ever wraps content that came out of the Odoo API
-   (see components/blocks/Prose.tsx). No Tailwind typography plugin: the tag
-   set the sanitizer allows is small enough to style by hand.
+   Typography for server-sanitized HTML. Scoped to .prose-basic, which only
+   wraps content from the Odoo API (see components/blocks/Prose.tsx).
    -------------------------------------------------------------------------- */
 .prose-basic p { margin: 0.75rem 0; line-height: 1.7; }
 .prose-basic p:first-child { margin-top: 0; }
@@ -100,7 +200,7 @@ h1, h2, h3, h4 {
   margin: 1rem 0;
 }
 .prose-basic code {
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 0.9em;
 }
 .prose-basic img { max-width: 100%; height: auto; border-radius: 0.75rem; }
@@ -108,7 +208,7 @@ h1, h2, h3, h4 {
 
 /* --------------------------------------------------------------------------
    Ambient decoration for the composed page. Pseudo-elements only, so nothing
-   here can intercept a click or shift layout; each host section sets
+   here can intercept a click or shift layout; each host sets
    `relative isolate overflow-hidden`.
    -------------------------------------------------------------------------- */
 .hero-surface::before {
@@ -137,9 +237,7 @@ h1, h2, h3, h4 {
   opacity: 0.55;
 }
 
-/* Stand-in artwork for an image_text block with no image — a deliberate
-   panel rather than an empty column (the seeded homepage ships both of its
-   splits without one). */
+/* Stand-in artwork for an image_text block with no image. */
 .decor-panel {
   background-color: color-mix(in oklab, var(--brand) 5%, transparent);
   background-image:
@@ -150,34 +248,27 @@ h1, h2, h3, h4 {
 }
 
 /* --------------------------------------------------------------------------
-   Editorial primitives (2026-08-03 visual design).
-   Section rhythm convention: content blocks use .py-section (tighter
-   sections .py-section-tight); utility pages keep py-10. Headings are serif
-   via --theme-font-headings; the kicker is the sans counterpoint above them.
+   Editorial primitives. Section rhythm + heading scale are static editorial
+   values (the v1 typography/spacing tokens were dropped in the shadcn model).
+   These MUST stay inside @layer components so a responsive override like
+   `lg:py-32` on a block keeps winning over Tailwind v4's layered utilities.
    -------------------------------------------------------------------------- */
 @layer components {
-  /* Tokens v2 (2026-08-03): rhythm and heading scale are theme-driven.
-     The variables come from resolveCssVariables() in lib/theme.ts; the
-     fallbacks are the `editorial` values so a page rendered without the
-     theme vars (error page, tests) keeps the pre-v2 look. These MUST stay
-     inside @layer components: unlayered custom CSS beats Tailwind v4's
-     layered utilities, and a responsive override like `lg:py-32` on a block
-     must keep winning. */
-  .py-section { padding-block: var(--section-py, clamp(5rem, 9vw, 7rem)); }
-  .py-section-tight { padding-block: var(--section-py-tight, clamp(4rem, 7vw, 5rem)); }
+  .py-section { padding-block: clamp(5rem, 9vw, 7rem); }
+  .py-section-tight { padding-block: clamp(4rem, 7vw, 5rem); }
   .text-display {
-    font-size: var(--type-display, clamp(2.25rem, 5.5vw, 4.5rem));
+    font-size: clamp(2.25rem, 5.5vw, 4.5rem);
     line-height: 1.08;
-    font-weight: var(--theme-heading-weight, 500);
+    font-weight: 600;
   }
   .text-title {
-    font-size: var(--type-title, clamp(1.875rem, 3vw, 2.25rem));
+    font-size: clamp(1.875rem, 3vw, 2.25rem);
     line-height: 1.15;
-    font-weight: var(--theme-heading-weight, 500);
+    font-weight: 600;
   }
 
   .kicker {
-    font-family: var(--theme-font-body, system-ui, sans-serif);
+    font-family: var(--font-sans, system-ui, sans-serif);
     font-size: 0.75rem;
     font-weight: 600;
     letter-spacing: 0.18em;
@@ -197,8 +288,8 @@ h1, h2, h3, h4 {
   .input-theme,
   .select-theme {
     width: 100%;
-    border-radius: var(--theme-radius, 0.5rem);
-    border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    border-radius: var(--radius, 0.5rem);
+    border: 1px solid var(--input, color-mix(in srgb, currentColor 25%, transparent));
     background: transparent;
     padding: 0.5rem 0.75rem;
     font-size: 0.875rem;
@@ -208,17 +299,15 @@ h1, h2, h3, h4 {
   }
   .input-theme:focus,
   .select-theme:focus {
-    border-color: var(--brand);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent);
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 25%, transparent);
   }
 }
 
 /* --------------------------------------------------------------------------
-   Composer chrome (design v2, 2026-08-03) — the dark Odoo-style sidebar.
-   DELIBERATELY UNLAYERED: these rules must beat Tailwind's layered utilities
-   (the field components inside carry light-mode utility classes), and
-   unlayered CSS wins over every @layer. Scoped under .composer-dark so
-   nothing outside the editor sidebar is touched.
+   Composer chrome (design v2) — the dark Odoo-style sidebar. DELIBERATELY
+   UNLAYERED: must beat Tailwind's layered utilities. Scoped under
+   .composer-dark so nothing outside the editor sidebar is touched.
    -------------------------------------------------------------------------- */
 .composer-dark {
   --cx-bg: #1f1c22;
