@@ -1,17 +1,17 @@
 'use client';
 
 /**
- * The composer Theme tab.
+ * The standalone composer Theme page (/editor/theme).
  *
- * Preset gallery -> clicking COPIES the preset's tokens into the draft
- * (configurator semantics: provenance in palette_name, never a live link).
- * Customise panel edits the copy. Save = PUT draft (debounced like the page
- * editor); Publish = POST publish. Preview: the draft is rendered onto this
- * page's own swatch strip via resolveCssVariables - the same derivation the
- * public layout uses, which is what makes the preview honest.
+ * Preset gallery -> clicking COPIES the preset's full light+dark palette into
+ * the draft. The customise controls edit that copy: the primary/accent colours,
+ * the three fonts and the radius. The live preview renders the draft with
+ * flattenTheme() in either mode — the SAME derivation the public layout uses,
+ * which is what makes the preview honest. Save = PUT (debounced); Publish =
+ * POST publish.
  *
- * Authorization is NOT re-derived here — same contract as EditorShell: a 401
- * or 403 from any composer call becomes the denied screen.
+ * Authorization is NOT re-derived here — a 401/403 from any composer call
+ * becomes the denied screen, same contract as EditorShell.
  */
 
 import Link from 'next/link';
@@ -22,9 +22,22 @@ import {
   getComposerTheme, publishComposerTheme, putComposerTheme,
   type ThemePreset,
 } from '@/lib/composer';
-import { FONTS, resolveCssVariables, type ThemeTokens } from '@/lib/theme';
+import { FONTS, flattenTheme, type ThemeMode, type ThemeTokens } from '@/lib/theme';
 
-const COLOR_KEYS = ['o-color-1', 'o-color-2', 'o-color-3', 'o-color-4', 'o-color-5'] as const;
+// Swatches shown in the preview + on preset tiles.
+const PREVIEW_KEYS = ['background', 'card', 'primary', 'secondary', 'accent', 'muted', 'border'] as const;
+
+function shared(draft: ThemeTokens, key: 'primary' | 'accent', value: string): ThemeTokens {
+  // Apply to both palettes. primary drags ring/sidebar-primary that echo it.
+  const extra = key === 'primary'
+    ? { ring: value, 'sidebar-primary': value, 'sidebar-ring': value }
+    : {};
+  return {
+    ...draft,
+    light: { ...draft.light, [key]: value, ...extra },
+    dark: { ...draft.dark, [key]: value, ...extra },
+  };
+}
 
 export default function ThemePanel() {
   const [draft, setDraft] = useState<ThemeTokens | null>(null);
@@ -32,14 +45,13 @@ export default function ThemePanel() {
   const [version, setVersion] = useState(0);
   const [status, setStatus] = useState('');
   const [denied, setDenied] = useState(false);
+  const [mode, setMode] = useState<ThemeMode>('light');
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     getComposerTheme().then((data) => {
       setDraft(data.draft); setPresets(data.presets); setVersion(data.version);
     }).catch((error: unknown) => {
-      // 401 = no session, 403 = signed in without the editor group. Both are
-      // "you cannot edit this" and render the same dead end as EditorShell.
       if (error instanceof ApiCallError && (error.status === 401 || error.status === 403)) {
         setDenied(true);
         return;
@@ -70,15 +82,12 @@ export default function ThemePanel() {
     return (
       <main className="mx-auto w-full max-w-lg px-4 py-16" data-testid="editor-denied">
         <h1 className="text-xl font-semibold">Editor access required</h1>
-        <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="mt-2 text-sm text-muted-foreground">
           Sign in with an editor account to edit the theme.
         </p>
-        <Link
-          href="/login"
-          prefetch={false}
-          className="mt-6 inline-block rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white dark:bg-neutral-100 dark:text-neutral-900"
-          data-testid="editor-denied-login"
-        >
+        <Link href="/login" prefetch={false}
+          className="btn-theme-primary mt-6 inline-block px-5 py-2.5 text-sm font-medium"
+          data-testid="editor-denied-login">
           Sign in
         </Link>
       </main>
@@ -86,7 +95,7 @@ export default function ThemePanel() {
   }
 
   if (!draft) return <p className="p-8 text-sm">Loading…</p>;
-  const preview = resolveCssVariables(draft);
+  const preview = flattenTheme(draft, mode) as React.CSSProperties;
 
   return (
     <div className="mx-auto max-w-4xl p-6" data-testid="theme-panel">
@@ -96,10 +105,8 @@ export default function ThemePanel() {
           <span data-testid="theme-status">{status}</span>
           <span className="opacity-60">v{version}</span>
           <button type="button" data-testid="theme-publish"
-            className="rounded-full bg-black px-4 py-2 text-white"
+            className="btn-theme-primary px-4 py-2"
             onClick={async () => {
-              // A queued debounced save firing AFTER publish would flip the
-              // status back to "Saved"; the explicit PUT below covers it.
               if (saveTimer.current) clearTimeout(saveTimer.current);
               try {
                 await primeCsrf();
@@ -119,34 +126,43 @@ export default function ThemePanel() {
         </div>
       </div>
 
-      {/* Live swatch strip driven by the SAME derivation the site uses. */}
-      <div className="mt-6 flex gap-2" data-testid="theme-preview" style={preview as React.CSSProperties}>
-        {(['cc1', 'cc2', 'cc3', 'cc4', 'cc5'] as const).map((cc) => (
-          <div key={cc} className="flex h-16 flex-1 items-center justify-center rounded text-xs"
-            style={{ background: `var(--o-${cc}-bg)`, color: `var(--o-${cc}-text)` }}>
-            {cc}
-          </div>
+      {/* Live preview driven by the SAME derivation the site uses. */}
+      <div className="mt-6 flex items-center gap-2">
+        {(['light', 'dark'] as const).map((m) => (
+          <button key={m} type="button" data-testid={`preview-mode-${m}`} data-on={mode === m}
+            className={`rounded-full border px-3 py-1 text-xs ${mode === m ? 'bg-foreground text-background' : ''}`}
+            onClick={() => setMode(m)}>
+            {m}
+          </button>
         ))}
       </div>
+      <div className="mt-3 rounded-xl border border-hairline p-4" data-testid="theme-preview"
+        style={{ ...preview, background: 'var(--background)', color: 'var(--foreground)' }}>
+        <div className="flex flex-wrap gap-2">
+          {PREVIEW_KEYS.map((key) => (
+            <div key={key} className="flex h-14 w-20 flex-col justify-end rounded-md p-1 text-[10px]"
+              style={{ background: `var(--${key})`, color: 'var(--foreground)', outline: '1px solid var(--border)' }}>
+              {key}
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <button type="button" className="btn-theme-primary px-4 py-2 text-sm">Primary</button>
+          <button type="button" className="btn-theme-secondary px-4 py-2 text-sm">Secondary</button>
+          <span className="text-sm text-muted-foreground">Muted caption text</span>
+        </div>
+      </div>
 
-      <h2 className="mt-8 font-medium">Presets</h2>
+      <h2 className="mt-8 font-medium">Presets <span className="opacity-50">({presets.length})</span></h2>
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="theme-presets">
         {presets.map((preset) => (
           <button key={preset.name} type="button" data-testid={`preset-${preset.name}`}
-            className="rounded border border-black/10 p-2 text-left text-xs hover:border-black/40"
-            onClick={() => update({
-              // A preset is a PALETTE (colors, fonts, layout, buttons) —
-              // it predates tokens v2, so parseTheme filled its typography
-              // and spacing with defaults. Copying those would silently
-              // reset the author's rhythm and type scale; keep theirs.
-              ...structuredClone(preset.tokens),
-              typography: draft.typography,
-              spacing: draft.spacing,
-            })}>
+            className="rounded border border-hairline p-2 text-left text-xs hover:border-foreground/40"
+            onClick={() => update(structuredClone(preset.tokens))}>
             <span className="mb-2 flex gap-1">
-              {COLOR_KEYS.map((key) => (
-                <span key={key} className="h-4 w-4 rounded-sm border border-black/10"
-                  style={{ background: preset.tokens.colors[key] }} />
+              {PREVIEW_KEYS.slice(0, 5).map((key) => (
+                <span key={key} className="h-4 w-4 rounded-sm"
+                  style={{ background: preset.tokens.light[key], outline: '1px solid var(--border)' }} />
               ))}
             </span>
             {preset.name}
@@ -155,107 +171,36 @@ export default function ThemePanel() {
       </div>
 
       <h2 className="mt-8 font-medium">Colors</h2>
-      <div className="mt-3 flex gap-4">
-        {COLOR_KEYS.map((key) => (
+      <div className="mt-3 flex flex-wrap gap-4">
+        {(['primary', 'accent'] as const).map((key) => (
           <label key={key} className="text-xs">
-            {key}
-            <input type="color" value={draft.colors[key]} data-testid={`color-${key}`}
-              className="mt-1 block h-9 w-14"
-              onChange={(changed) => update({
-                ...draft, colors: { ...draft.colors, [key]: changed.target.value.toUpperCase() } })} />
+            {key} (oklch, both modes)
+            <input type="text" value={draft.light[key]} data-testid={`color-${key}`} spellCheck={false}
+              className="input-theme mt-1 w-64 font-mono text-[11px]"
+              onChange={(event) => update(shared(draft, key, event.target.value))} />
           </label>
         ))}
       </div>
 
       <h2 className="mt-8 font-medium">Fonts</h2>
-      <div className="mt-3 flex gap-6">
-        {(['body', 'headings'] as const).map((slot) => (
+      <div className="mt-3 flex flex-wrap gap-6">
+        {(['sans', 'serif', 'mono'] as const).map((slot) => (
           <label key={slot} className="text-sm">
-            {slot}
+            {slot === 'sans' ? 'body (sans)' : slot === 'serif' ? 'heading (serif)' : 'mono'}
             <select value={draft.fonts[slot]} data-testid={`font-${slot}`}
-              className="mt-1 block rounded border px-2 py-1"
-              onChange={(changed) => update({
-                ...draft, fonts: { ...draft.fonts, [slot]: changed.target.value as ThemeTokens['fonts'][typeof slot] } })}>
+              className="select-theme mt-1 block w-48"
+              onChange={(event) => update({ ...draft, fonts: { ...draft.fonts, [slot]: event.target.value as ThemeTokens['fonts'][typeof slot] } })}>
               {FONTS.map((font) => <option key={font}>{font}</option>)}
             </select>
           </label>
         ))}
       </div>
 
-      <h2 className="mt-8 font-medium">Typography &amp; rhythm</h2>
-      <div className="mt-3 flex gap-6 text-sm">
-        <label>Type scale
-          <select value={draft.typography.scale} data-testid="type-scale"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              typography: { ...draft.typography, scale: changed.target.value as ThemeTokens['typography']['scale'] } })}>
-            {['editorial', 'compact', 'display'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-        <label>Heading weight
-          <select value={draft.typography.heading_weight} data-testid="heading-weight"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              typography: { ...draft.typography, heading_weight: changed.target.value as ThemeTokens['typography']['heading_weight'] } })}>
-            {['medium', 'regular', 'semibold'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-        <label>Section spacing
-          <select value={draft.spacing.density} data-testid="spacing-density"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              spacing: { density: changed.target.value as ThemeTokens['spacing']['density'] } })}>
-            {['editorial', 'compact', 'airy'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-      </div>
-
-      <h2 className="mt-8 font-medium">Layout</h2>
-      <div className="mt-3 flex gap-6 text-sm">
-        <label>Header
-          <select value={draft.layout.header} data-testid="layout-header"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              layout: { ...draft.layout, header: changed.target.value as ThemeTokens['layout']['header'] } })}>
-            {['default', 'centered', 'minimal'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-        <label>Footer
-          <select value={draft.layout.footer} data-testid="layout-footer"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              layout: { ...draft.layout, footer: changed.target.value as ThemeTokens['layout']['footer'] } })}>
-            {['descriptive', 'centered', 'minimal'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-      </div>
-
-      <h2 className="mt-8 font-medium">Buttons</h2>
-      <div className="mt-3 flex gap-6 text-sm">
-        <label>Primary style
-          <select value={draft.buttons.primary_style} data-testid="btn-primary-style"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              buttons: { ...draft.buttons, primary_style: changed.target.value as ThemeTokens['buttons']['primary_style'] } })}>
-            {['fill', 'outline', 'flat'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-        <label>Secondary style
-          <select value={draft.buttons.secondary_style} data-testid="btn-secondary-style"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              buttons: { ...draft.buttons, secondary_style: changed.target.value as ThemeTokens['buttons']['secondary_style'] } })}>
-            {['fill', 'outline', 'flat'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
-        <label>Radius
-          <select value={draft.buttons.radius} data-testid="btn-radius"
-            className="mt-1 block rounded border px-2 py-1"
-            onChange={(changed) => update({ ...draft,
-              buttons: { ...draft.buttons, radius: changed.target.value as ThemeTokens['buttons']['radius'] } })}>
-            {['0', '0.25rem', '0.5rem', '2rem'].map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
+      <h2 className="mt-8 font-medium">Radius</h2>
+      <div className="mt-3">
+        <input type="text" value={draft.radius} data-testid="theme-radius" spellCheck={false}
+          className="input-theme w-32 font-mono text-sm"
+          onChange={(event) => update({ ...draft, radius: event.target.value })} />
       </div>
     </div>
   );
