@@ -75,7 +75,7 @@ test('publishing a new primary restyles the public site; a draft alone does not'
   const before = await cssVar(publicPage, '--primary');
   expect(before).not.toBe(NEW_PRIMARY);
 
-  await page.getByTestId('theme-primary').fill(NEW_PRIMARY);
+  await page.getByTestId('color-primary').fill(NEW_PRIMARY);
   await expect(page.getByTestId('theme-status')).toHaveText('Saved', { timeout: 10_000 });
 
   // Draft saved, NOT published: the public page must be unchanged.
