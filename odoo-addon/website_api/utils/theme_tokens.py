@@ -133,7 +133,10 @@ def _require_dict(value, name, allowed):
 
 
 def _fullmatch(pattern, value, name):
-    if not isinstance(value, str) or not pattern.fullmatch(value.strip()):
+    # No .strip(): the Zod twin's `$` does not match before a trailing newline,
+    # so a value we leniently accepted here would fail-close to the default on
+    # the frontend. Reject exactly what the twin rejects.
+    if not isinstance(value, str) or not pattern.fullmatch(value):
         _fail(f'{name} is invalid, got {value!r}')
     return value
 

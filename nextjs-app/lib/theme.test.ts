@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  baseVars,
   DEFAULT_THEME,
+  flattenTheme,
   parseTheme,
-  resolveCssVariables,
+  themeCss,
   type ThemeTokens,
 } from './theme';
 
@@ -15,86 +17,100 @@ test('a valid document parses to itself', () => {
 });
 
 test('a NON-default document round-trips to ITSELF, not the default', () => {
-  // Distinguishes "returned my document" from "fell back": every field the
-  // assertion touches differs from DEFAULT_THEME.
   const custom = structuredClone(valid);
-  custom.colors['o-color-1'] = '#123456';
-  custom.palette_name = 'custom';
+  custom.light.primary = 'oklch(0.55 0.22 20)';
+  custom.preset_name = 'custom';
   const parsed = parseTheme(custom);
   assert.deepEqual(parsed, custom);
   assert.notDeepEqual(parsed, DEFAULT_THEME);
 });
 
 test('anything invalid fails CLOSED to the default theme', () => {
-  // The read-side posture: a bad theme must render the default, never
-  // crash a page or half-apply. Mirrors utils/theme_tokens.py, which is
-  // strict on write so this branch is unreachable in practice.
+  // Read-side posture: a bad theme renders the default, never crashes a page.
+  // Mirrors utils/theme_tokens.py (strict on write), so this branch is
+  // unreachable in practice.
   for (const bad of [
     null,
     undefined,
     [],
     'theme',
-    { ...valid, colors: { ...valid.colors, 'o-color-1': 'purple' } },
-    { ...valid, fonts: { body: 'Papyrus', headings: 'Inter' } },
-    { ...valid, layout: { ...valid.layout, header: 'hamburger' } },
-    { ...valid, buttons: { ...valid.buttons, radius: '3px' } },
-    // Twin parity with the Python validator's bool-as-int rejection:
-    // JSON true must not satisfy z.literal(1) / z.number().int().
+    // v1 document — the whole reason for the reset migration.
+    { schema_version: 1, palette_name: 'x', colors: {}, combinations: {} },
+    { ...valid, schema_version: 1 },
+    // a non-oklch colour (hex) must be rejected.
+    { ...valid, light: { ...valid.light, primary: '#123456' } },
+    // a colour outside the oklch grammar.
+    { ...valid, light: { ...valid.light, primary: 'purple' } },
+    // an unknown font family.
+    { ...valid, fonts: { ...valid.fonts, sans: 'Papyrus' } },
+    // radius that would break out of the <style> declaration.
+    { ...valid, radius: '1rem; } body { display: none' },
+    // shadow opacity out of range.
+    { ...valid, shadow: { ...valid.shadow, opacity: '5' } },
+    // schema_version true must not satisfy z.literal(2).
     { ...valid, schema_version: true },
-    { ...valid, layout: { ...valid.layout, menu_cc: true } },
-    // Python caps palette_name at 64 chars.
-    { ...valid, palette_name: 'x'.repeat(65) },
+    // a missing colour key.
+    { ...valid, light: (() => { const l = { ...valid.light }; delete (l as Record<string, string>).ring; return l; })() },
+    // preset_name over 64 code points.
+    { ...valid, preset_name: 'x'.repeat(65) },
+    // an unknown top-level key (strict()).
+    { ...valid, evil: true },
   ]) {
     assert.deepEqual(parseTheme(bad), DEFAULT_THEME);
   }
 });
 
-test('palette_name length is counted in code points, matching Python', () => {
-  const emoji = { ...valid, palette_name: '👍'.repeat(33) }; // 33 to Python, 66 UTF-16 units
+test('preset_name length is counted in code points, matching Python', () => {
+  const emoji = { ...valid, preset_name: '👍'.repeat(33) }; // 33 to Python, 66 UTF-16 units
   assert.deepEqual(parseTheme(emoji), emoji);
 });
 
 test('the fallback is a COPY of the default, never the module object', () => {
-  // Twin of sanitize_published() returning copy.deepcopy(DEFAULT_THEME):
-  // a caller mutating its parse result must not poison every later parse.
   const fallback = parseTheme(null);
   assert.notStrictEqual(fallback, DEFAULT_THEME);
   assert.deepEqual(fallback, DEFAULT_THEME);
 });
 
-test('css variables carry the palette and resolve references', () => {
-  const vars = resolveCssVariables(valid);
-  assert.equal(vars['--o-color-1'], valid.colors['o-color-1']);
-  // cc4's bg is the reference 'o-color-1' — resolved to the hex, because
-  // CSS cannot chase our token indirection.
-  assert.equal(vars['--o-cc4-bg'], valid.colors['o-color-1']);
+test('themeCss emits :root (light) and .dark (dark colours)', () => {
+  const css = themeCss(valid);
+  assert.match(css, /:root\s*\{/);
+  assert.match(css, /\.dark\s*\{/);
+  // The light primary lands in :root; the dark background only in .dark.
+  assert.ok(css.includes(`--primary: ${valid.light.primary}`));
+  assert.ok(css.includes(`--background: ${valid.dark.background}`));
 });
 
-test('omitted combination text derives by contrast', () => {
-  const dark = structuredClone(valid);
-  dark.colors['o-color-4'] = '#111111'; // cc1 bg -> near-black
-  const darkVars = resolveCssVariables(dark);
-  assert.equal(darkVars['--o-cc1-text'], '#FFFFFF');
-
-  const light = structuredClone(valid);
-  light.colors['o-color-4'] = '#FAFAFA';
-  const lightVars = resolveCssVariables(light);
-  assert.equal(lightVars['--o-cc1-text'], '#111827');
+test('flattenTheme carries every colour token for the requested mode', () => {
+  const light = flattenTheme(valid, 'light');
+  const dark = flattenTheme(valid, 'dark');
+  assert.equal(light['--background'], valid.light.background);
+  assert.equal(dark['--background'], valid.dark.background);
+  assert.equal(light['--primary'], valid.light.primary);
 });
 
-test('medium preset colours choose the higher-contrast text', () => {
-  // The old luminance > 0.4 cutoff chose white for both: 2.47:1 on
-  // #D2996C and 3.26:1 on #629A7C. Dark text is 7.19:1 and 5.43:1.
-  for (const background of ['#D2996C', '#629A7C']) {
-    const theme = structuredClone(valid);
-    theme.colors['o-color-4'] = background;
-    assert.equal(resolveCssVariables(theme)['--o-cc1-text'], '#111827');
-  }
+test('base vars carry radius, fonts, tracking and derived shadows', () => {
+  const base = baseVars(valid);
+  assert.equal(base['--radius'], valid.radius);
+  assert.ok(base['--font-sans'].includes('--font-inter'));
+  assert.ok(base['--font-serif'].includes('--font-source-serif-4'));
+  assert.equal(base['--tracking-normal'], valid.letter_spacing);
 });
 
-test('font and button tokens are emitted', () => {
-  const vars = resolveCssVariables(valid);
-  assert.equal(vars['--theme-radius'], valid.buttons.radius);
-  assert.ok(vars['--theme-font-body'].includes('--font-inter'));
-  assert.ok(vars['--theme-font-headings'].includes('--font-noto-serif'));
+test('shadows are derived by tweakcn\'s exact formula', () => {
+  // modern-minimal ships this precomputed shadow-md; our port must reproduce
+  // it byte-for-byte from the six parametric fields.
+  const base = baseVars(valid);
+  assert.equal(
+    base['--shadow-md'],
+    '0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10)',
+  );
+  assert.equal(base['--shadow-2xs'], '0 1px 3px 0px hsl(0 0% 0% / 0.05)');
+});
+
+test('SYSTEM font slots resolve to a generic stack, not a webfont var', () => {
+  const sys = structuredClone(valid);
+  sys.fonts.sans = 'SYSTEM';
+  const base = baseVars(sys);
+  assert.ok(!base['--font-sans'].includes('var(--font-'));
+  assert.ok(base['--font-sans'].includes('system-ui'));
 });
