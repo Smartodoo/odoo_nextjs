@@ -13,7 +13,7 @@ export default function Faq(props: BlockProps<'faq'>) {
         {props.title && (
           <h2
             className="mb-10 text-center text-title tracking-tight text-balance"
-            style={{ color: 'var(--o-cc1-headings)' }}
+            style={{ color: 'var(--foreground)' }}
             data-editable="title"
           >
             {props.title}

@@ -18,7 +18,7 @@ export default async function BlogIndex() {
     <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <header className="mb-12 border-b border-hairline pb-8">
         <p className="kicker mb-3">The journal</p>
-        <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Blog</h1>
+        <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--foreground)' }}>Blog</h1>
       </header>
       {items.length === 0 ? (
         <p className="py-24 text-center opacity-60">No posts yet.</p>
@@ -32,7 +32,7 @@ export default async function BlogIndex() {
                     publishes /web/image/ covers, so most posts have none and an
                     always-rendered box is a column of empty grey rectangles. */}
                 {post.cover_image && (
-                  <div className="mb-4 aspect-[16/9] overflow-hidden rounded-xl bg-surface" style={{ color: 'var(--o-cc2-text)' }}>
+                  <div className="mb-4 aspect-[16/9] overflow-hidden rounded-xl bg-surface" style={{ color: 'var(--foreground)' }}>
                     {/* Plain <img>: the src is an Odoo-served /web/image/... URL
                         that already cache-busts on write_date. */}
                     <img src={post.cover_image} alt="" loading="lazy"

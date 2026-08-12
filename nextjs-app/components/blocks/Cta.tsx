@@ -29,7 +29,7 @@ export default function Cta(props: BlockProps<'cta'>) {
         className={`text-title tracking-tight text-balance ${
           split ? '' : 'mx-auto max-w-2xl'
         }`}
-        style={{ color: 'var(--o-cc5-headings)' }}
+        style={{ color: 'var(--primary-foreground)' }}
         data-editable="title"
       >
         {props.title}
@@ -47,7 +47,7 @@ export default function Cta(props: BlockProps<'cta'>) {
       // The band owns the cc5 surface itself — full bleed, no radius.
       <section
         className="cta-panel relative isolate overflow-hidden border-y border-hairline"
-        style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
+        style={{ backgroundColor: 'var(--primary)', color: 'var(--primary-foreground)' }}
       >
         <div className="mx-auto max-w-7xl px-4 py-section text-center sm:px-6 lg:px-8">
           {copy}
@@ -66,7 +66,7 @@ export default function Cta(props: BlockProps<'cta'>) {
             ? 'flex flex-col items-start gap-8 text-left lg:flex-row lg:items-center lg:justify-between'
             : 'text-center'
         }`}
-        style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
+        style={{ backgroundColor: 'var(--primary)', color: 'var(--primary-foreground)' }}
       >
         {copy}
         {split ? <div className="shrink-0">{button}</div> : button}

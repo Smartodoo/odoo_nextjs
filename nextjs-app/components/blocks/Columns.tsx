@@ -15,7 +15,7 @@ export default function Columns(props: BlockProps<'columns'>) {
           {props.columns.map((column, index) => (
             <div key={index} className="border-t border-hairline pt-6">
               {column.heading && (
-                <h3 className="mb-3 text-lg font-medium tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>{column.heading}</h3>
+                <h3 className="mb-3 text-lg font-medium tracking-tight" style={{ color: 'var(--foreground)' }}>{column.heading}</h3>
               )}
               <Prose html={column.html} className="opacity-70" />
             </div>

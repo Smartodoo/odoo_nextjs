@@ -16,7 +16,7 @@ export default function FeatureGrid(props: BlockProps<'feature_grid'>) {
             {props.title && (
               <h2
                 className="text-title tracking-tight text-balance"
-                style={{ color: 'var(--o-cc1-headings)' }}
+                style={{ color: 'var(--foreground)' }}
                 data-editable="title"
               >
                 {props.title}

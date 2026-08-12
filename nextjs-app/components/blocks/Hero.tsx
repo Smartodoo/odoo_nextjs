@@ -46,7 +46,7 @@ export default function Hero(props: BlockProps<'hero'>) {
         className={`tracking-tight text-balance ${
           minimal ? 'text-title' : 'text-display'
         } ${centered ? 'mx-auto max-w-4xl' : 'max-w-4xl'}`}
-        style={{ color: 'var(--o-cc1-headings)' }}
+        style={{ color: 'var(--foreground)' }}
         data-editable="title"
       >
         {props.title}

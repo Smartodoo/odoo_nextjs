@@ -9,7 +9,7 @@ export default function LogoStrip(props: BlockProps<'logo_strip'>) {
   return (
     <section
       className="border-y border-hairline py-12"
-      style={{ backgroundColor: 'var(--o-cc2-bg)', color: 'var(--o-cc2-text)' }}
+      style={{ backgroundColor: 'var(--muted)', color: 'var(--foreground)' }}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {props.title && (

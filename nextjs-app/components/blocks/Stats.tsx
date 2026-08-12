@@ -19,7 +19,7 @@ export default function Stats(props: BlockProps<'stats'>) {
   return (
     <section
       className="stat-band relative isolate overflow-hidden py-section-tight"
-      style={{ backgroundColor: 'var(--o-cc5-bg)', color: 'var(--o-cc5-text)' }}
+      style={{ backgroundColor: 'var(--primary)', color: 'var(--primary-foreground)' }}
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {props.kicker && <p className="kicker mb-10 text-center" data-editable="kicker">{props.kicker}</p>}

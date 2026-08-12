@@ -20,7 +20,7 @@ export default async function ShopPage() {
       <header className="mb-10 flex items-end justify-between border-b border-hairline pb-8">
         <div>
           <p className="kicker mb-3">The catalog</p>
-          <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Shop</h1>
+          <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--foreground)' }}>Shop</h1>
         </div>
         <p className="kicker">
           {items.length} {items.length === 1 ? 'product' : 'products'}
@@ -39,7 +39,7 @@ export default async function ShopPage() {
           {items.map((product) => (
             <li key={product.id} className="group">
               <Link href={`/shop/${product.slug}`} className="block">
-                <div className="aspect-square overflow-hidden rounded-xl bg-surface" style={{ color: 'var(--o-cc2-text)' }}>
+                <div className="aspect-square overflow-hidden rounded-xl bg-surface" style={{ color: 'var(--foreground)' }}>
                   {/*
                     Plain <img>, not next/image: the src is an Odoo-served
                     /web/image/... URL that already picks its variant server-side

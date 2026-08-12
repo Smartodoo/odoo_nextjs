@@ -32,7 +32,7 @@ export default function PricingTable(props: BlockProps<'pricing_table'>) {
                   ? 'rounded-2xl bg-surface shadow-xl ring-2 ring-brand'
                   : 'border-t border-hairline'
               }`}
-              style={plan.highlighted ? { color: 'var(--o-cc2-text)' } : undefined}
+              style={plan.highlighted ? { color: 'var(--foreground)' } : undefined}
             >
               <h3 className="kicker">{plan.name}</h3>
               <p className="mt-5 font-heading text-4xl font-medium tracking-tight">{plan.price}</p>

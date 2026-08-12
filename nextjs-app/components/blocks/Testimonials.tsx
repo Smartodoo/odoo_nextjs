@@ -29,7 +29,7 @@ export default function Testimonials(props: BlockProps<'testimonials'>) {
           <figure className="mx-auto max-w-3xl text-center">
             <blockquote
               className="font-heading text-2xl font-medium leading-snug text-balance sm:text-3xl"
-              style={{ color: 'var(--o-cc1-headings)' }}
+              style={{ color: 'var(--foreground)' }}
             >
               “{first.quote}”
             </blockquote>

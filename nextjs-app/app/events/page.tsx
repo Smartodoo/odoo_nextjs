@@ -28,7 +28,7 @@ export default async function EventsIndex() {
     <main className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
       <header className="mb-12 border-b border-hairline pb-8">
         <p className="kicker mb-3">What&rsquo;s on</p>
-        <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--o-cc1-headings)' }}>Events</h1>
+        <h1 className="text-4xl font-medium tracking-tight" style={{ color: 'var(--foreground)' }}>Events</h1>
       </header>
       {events.length === 0 ? (
         <p className="py-24 text-center opacity-60">No upcoming events.</p>

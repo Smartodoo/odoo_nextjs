@@ -38,7 +38,7 @@ export default async function EventPage({ params }: Props) {
       <p className="kicker">
         {formatEventRange(event.date_begin, event.date_end, event.date_tz)}
       </p>
-      <h1 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl" style={{ color: 'var(--o-cc1-headings)' }} data-testid="event-title">
+      <h1 className="mt-4 text-4xl font-medium tracking-tight sm:text-5xl" style={{ color: 'var(--foreground)' }} data-testid="event-title">
         {event.name}
       </h1>
       {event.subtitle && <p className="mt-3 text-lg opacity-70">{event.subtitle}</p>}

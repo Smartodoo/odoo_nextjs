@@ -77,7 +77,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
               dangerouslySetInnerHTML={{ __html: jsonLdScript(jsonLd) }} />
       <div className="grid gap-10 md:grid-cols-2">
         <div className="overflow-hidden rounded-2xl border border-hairline"
-          style={{ backgroundColor: 'var(--o-cc2-bg)' }}>
+          style={{ backgroundColor: 'var(--muted)' }}>
           {/* Plain <img>, same as ProductGrid: the src is Odoo's own
               /web/image path (proxied by the rewrite), which next/image
               cannot optimise without a remote-pattern carve-out. */}
